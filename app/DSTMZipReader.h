@@ -13,6 +13,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+typedef void (^DSTMZipProgress)(unsigned long long done, unsigned long long total);
+
 @interface DSTMZipEntry : NSObject
 @property(nonatomic, copy, readonly) NSString *path;
 @property(nonatomic, assign, readonly) uint64_t compressedSize;
@@ -30,6 +32,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, copy, readonly) NSArray<DSTMZipEntry *> *entries;
 @property(nonatomic, strong, readonly) NSURL *URL;
 @property(nonatomic, assign, readonly) unsigned long long fileSize;
+
+/// Called during extraction with cumulative bytes. Runs on the calling thread.
+@property(nonatomic, copy, nullable) DSTMZipProgress progress;
 
 /// Entry lookup by archive path. Returns nil when absent.
 - (nullable DSTMZipEntry *)entryAtPath:(NSString *)path;

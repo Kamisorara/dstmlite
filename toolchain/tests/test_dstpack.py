@@ -135,6 +135,39 @@ def test_pack_excludes_configured_dirs(tmp_path):
     assert not any(n.startswith(("haptics/", "unsafedata/")) for n in names)
 
 
+def test_pack_excludes_platform_bound_bundles(tmp_path):
+    """scripts.zip and shaders.zip are engine-specific and must not travel."""
+
+    root = make_tree(
+        tmp_path,
+        {
+            "databundles/scripts.zip": b"lua",
+            "databundles/shaders.zip": b"spv",
+            "databundles/images.zip": b"tex",
+            "anim/a.zip": b"a",
+        },
+    )
+    out = tmp_path / "p.dstpack"
+    info = dstpack.pack(root, out, build="1")
+
+    names = {e.path for e in info.entries}
+    assert "databundles/images.zip" in names
+    assert "databundles/scripts.zip" not in names
+    assert "databundles/shaders.zip" not in names
+
+
+def test_read_build_number(tmp_path):
+    root = tmp_path / "data"
+    root.mkdir()
+    (root / "version.txt").write_text("768736\n", encoding="utf-8")
+
+    assert dstpack.read_build_number(root) == "768736"
+
+
+def test_read_build_number_missing(tmp_path):
+    assert dstpack.read_build_number(tmp_path / "nope") is None
+
+
 def test_pack_rejects_missing_source(tmp_path):
     with pytest.raises(dstpack.PackError):
         dstpack.pack(tmp_path / "nope", tmp_path / "p.dstpack")

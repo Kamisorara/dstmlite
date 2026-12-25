@@ -23,6 +23,14 @@ FORMAT_NAME = "dstpack"
 FORMAT_VERSION = 1
 CHUNK = 1 << 20
 
+# Platform-bound bundles that must never travel with a resource pack:
+#   scripts.zip  - the iOS engine runs its own script set
+#   shaders.zip  - shader binaries are platform specific
+PLATFORM_FILES = (
+    "databundles/scripts.zip",
+    "databundles/shaders.zip",
+)
+
 
 class PackError(Exception):
     """Base error for dstpack handling."""
@@ -165,6 +173,7 @@ def pack(
     *,
     build: str = "0",
     exclude_dirs: tuple[str, ...] = ("haptics", "unsafedata"),
+    exclude_files: tuple[str, ...] = PLATFORM_FILES,
 ) -> PackInfo:
     """Build a pack from a DST ``data`` directory, appending a manifest."""
 
@@ -179,7 +188,10 @@ def pack(
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in exclude_dirs)
         for name in sorted(filenames):
-            files.append(Path(dirpath) / name)
+            fp = Path(dirpath) / name
+            if fp.relative_to(root).as_posix() in exclude_files:
+                continue
+            files.append(fp)
 
     manifest_files = []
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as zf:
@@ -225,3 +237,17 @@ def unpack(path: str | os.PathLike[str], dst: str | os.PathLike[str]) -> int:
             zf.extract(zi, out)
             count += 1
     return count
+
+
+def read_build_number(data_dir: str | os.PathLike[str]) -> str | None:
+    """Read the Klei build number from a PC ``data/version.txt``.
+
+    Returns None when the file is absent, which keeps the tool usable on
+    partial trees.
+    """
+
+    p = Path(data_dir) / "version.txt"
+    if not p.is_file():
+        return None
+    text = p.read_text(encoding="utf-8", errors="replace").strip()
+    return text or None

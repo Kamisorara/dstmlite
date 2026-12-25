@@ -16,7 +16,21 @@
 | [app/](app/) | 独立启动器 App，构建产物是可安装的 IPA |
 | [inject/](inject/) | 注入组件，把启动器嵌进你自己的游戏副本 |
 | [toolchain/](toolchain/) | Python 工具链：打包、校验、Mach-O 注入 |
-| [docs/](docs/) | 逆向分析与设计记录 |
+| [docs/](docs/) | 逆向分析、设计记录、资源提取教程 |
+
+## 资源从哪来
+
+本仓库**不包含**任何游戏资源、贴图、音频或二进制。启动器是一个空壳，
+数据包需要你自己从合法拥有的 DST 安装中提取。
+
+完整步骤见 [资源提取教程](docs/EXTRACT_RESOURCES.md)。流程很短：
+
+```text
+Steam 安装目录 / data
+    -> dstmlite pack pack --src ... --build auto
+    -> dstm_media_<构建号>.dstpack
+    -> 传到设备，在启动器里导入
+```
 
 ## 两条使用路径
 
@@ -86,8 +100,9 @@ iOS 构建跑在 arm64 macOS runner 上，用真实 Xcode 工具链验证源码�
 
 ## 边界
 
-**不含游戏本体。** `dontstarvetogether` 是 Klei / Playdigious 的版权代码，
-本仓库不包含它。所有流程都要求使用者提供自己合法拥有的 IPA。
+**不含任何版权内容。** `dontstarvetogether` 是 Klei / Playdigious 的版权代码，
+游戏资源受其最终用户许可协议约束。本仓库不包含、不分发、不接受任何一方
+的二进制或资源文件。所有流程都要求使用者提供自己合法拥有的副本。
 
 **洁净室实现。** 原启动器的 `libmodmgr.dylib` 是第三方作者的专有代码。
 本仓库不反编译、不复制它，只依据公开记录的行为规格从零编写。
@@ -97,3 +112,12 @@ iOS 构建跑在 arm64 macOS runner 上，用真实 Xcode 工具链验证源码�
 
 **平台条款风险。** 修改客户端、第三方分发可能违反 Klei、Playdigious、Steam
 或苹果的相关条款，使用者自行承担。
+
+## 贡献规则
+
+只接受代码和文档。以下内容的 PR 会被直接关闭：
+
+- 游戏二进制、`.ipa`、`.app`、`.dylib`
+- `.dstpack` 或任何提取出的游戏资源
+- 贴图、音频、动画、字体文件
+- 用于绕过正版校验的补丁或凭据

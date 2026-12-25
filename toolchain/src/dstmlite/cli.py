@@ -62,7 +62,10 @@ def cmd_pack(args: argparse.Namespace) -> int:
     if args.action == "pack":
         if not args.src or not args.out:
             raise ValueError("pack requires --src <data dir> and --out <file.dstpack>")
-        info = dstpack.pack(args.src, args.out, build=args.build)
+        build = args.build
+        if build == "auto":
+            build = dstpack.read_build_number(args.src) or "0"
+        info = dstpack.pack(args.src, args.out, build=build)
         _print(
             {
                 "path": str(info.path),
@@ -225,7 +228,11 @@ def build_parser() -> argparse.ArgumentParser:
     k.add_argument("path", nargs="?")
     k.add_argument("--src")
     k.add_argument("--out")
-    k.add_argument("--build", default="0")
+    k.add_argument(
+        "--build",
+        default="auto",
+        help="build number for the manifest, or 'auto' to read data/version.txt",
+    )
     k.set_defaults(func=cmd_pack)
 
     d = sub.add_parser("mod", help="import and manage PC mods")
