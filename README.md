@@ -1,68 +1,99 @@
-# DST 移动端 PC 兼容层研究
+# dstmlite
 
-对第三方《饥荒联机版》iOS 启动器（DSTM）的逆向分析，以及一套参考其架构、
-从零实现的洁净室工具链。
+《饥荒联机版》iOS 启动器。参考第三方 DSTM 启动器的行为，从零实现的洁净室版本。
 
-## 这个仓库是什么
-
-```text
-分析          DSTM 启动器如何让 iOS 引擎加载 PC 内容、连接 PC 房间
-    |
-    v
-实现          dstmlite：等价能力的洁净室实现
-```
-
-结论先行：那个 IPA **不是** Windows PC 版 DST，也不是 PC 引擎模拟器。
-它是一个被第三方改造的 iOS DST 客户端，外加启动器 / 模组管理 / 兼容层。
+核心能力是**手动导入数据包**：把 `.dstpack` 拖进 App，校验完整性，解包到本地，
+再配合模组和房间状态一起使用。
 
 ```text
-运行引擎 = iOS arm64 Mach-O 的 dontstarvetogether
-DSTM 层  = libmodmgr.dylib + ChangMods.dylib + DSTModImport.appex
-资源包   = PC 来源、面向 iOS 优化后的媒体资源包
-联机     = 启动器准备房间与隧道，最终仍由 iOS 引擎执行 DST 协议连接
+导入 .dstpack  ->  校验 SHA-256  ->  解包  ->  模组 / 房间就绪
 ```
 
 ## 目录
 
 | 路径 | 内容 |
 |---|---|
-| [IPA_REVERSE_ANALYSIS.md](IPA_REVERSE_ANALYSIS.md) | 完整逆向记录：组件、数据包、版本关系、联机机制 |
-| [DSTM_LAUNCHER_DESIGN.md](DSTM_LAUNCHER_DESIGN.md) | 启动器设计思路与权衡 |
-| [dstmlite/](dstmlite/) | 洁净室实现 |
-| [dstmlite/PLAN.md](dstmlite/PLAN.md) | 实施计划 |
+| [app/](app/) | 独立启动器 App，构建产物是可安装的 IPA |
+| [inject/](inject/) | 注入组件，把启动器嵌进你自己的游戏副本 |
+| [toolchain/](toolchain/) | Python 工具链：打包、校验、Mach-O 注入 |
+| [docs/](docs/) | 逆向分析与设计记录 |
 
-## 边界
+## 两条使用路径
 
-**不重新分发游戏引擎。** `dontstarvetogether` 是 Klei / Playdigious 的版权
-代码，本仓库不包含它。`dstmlite` 的所有命令都要求使用者提供自己合法拥有的
-IPA，工具只在本地副本上操作。
+### 路径一：独立启动器 App
 
-**洁净室实现。** 原启动器的 `libmodmgr.dylib` 是第三方作者的专有代码。
-本仓库不反编译、不复制它，只依据公开记录的行为规格从零编写。产物是功能
-等价物，不是同一份代码。
+```text
+dstmlite.app
+  ├─ 导入 .dstpack
+  ├─ 校验 / 解包
+  ├─ 模组管理
+  └─ 房间管理
+```
 
-**不做凭据与 DRM。** 没有实现、也不会实现 Steam / Klei 票据签发、会话
-伪造或校验绕过。相关接口是空的。
+能出真 IPA，装上就能用。局限是 iOS 沙盒：它和 DST 游戏是两个独立容器，
+没法直接往游戏目录写文件。两个 App 之间要共享数据，需要声明同一个 App Group。
 
-**平台条款风险。** 修改客户端、第三方分发、绕开官方跨平台限制，可能违反
-Klei、Playdigious、Steam 或苹果的相关条款。使用者自行承担。
+### 路径二：注入游戏副本
 
-## 快速开始
+```text
+你的 IPA
+  -> inject/ 编译 dylib
+  -> 注入 LC_LOAD_DYLIB
+  -> 重签
+  -> 得到和参考包同形态的启动器
+```
+
+这条路和参考 IPA 完全一致，启动器直接运行在游戏进程里，能读写游戏的
+`Documents/DoNotStarveTogether`。代价是必须自己提供 IPA 和签名证书。
+
+## 构建
+
+### 启动器 App
 
 ```bash
-cd dstmlite
+cd app
+make ipa
+```
+
+产物是未签名的 `dstmlite.ipa`，用 Sideloadly / AltStore 等工具自签后安装。
+
+### 注入组件
+
+```bash
+cd inject
+make all IPA=/path/to/你的副本.ipa IDENTITY="Apple Development: ..."
+```
+
+### 工具链
+
+```bash
+cd toolchain
 pip install -e .
 dstmlite --help
 ```
 
-测试：
+## GitHub Actions
 
-```bash
-python -m pytest -q
-```
+每次推送会在云端构建三样东西：
 
-## 构建状态
+| Job | 产物 |
+|---|---|
+| `launcher-ipa` | 未签名的 `.ipa` |
+| `inject-dylibs` | arm64 dylib |
+| `python-distributions` | wheel / sdist |
 
-GitHub Actions 做两件事：在 Ubuntu 上跑测试并构建 Python 发行包；在
-arm64 macOS runner 上编译 iOS dylib，验证 `ios/` 下的源码确实能通过
-Xcode 工具链。
+iOS 构建跑在 arm64 macOS runner 上，用真实 Xcode 工具链验证源码可编译。
+
+## 边界
+
+**不含游戏本体。** `dontstarvetogether` 是 Klei / Playdigious 的版权代码，
+本仓库不包含它。所有流程都要求使用者提供自己合法拥有的 IPA。
+
+**洁净室实现。** 原启动器的 `libmodmgr.dylib` 是第三方作者的专有代码。
+本仓库不反编译、不复制它，只依据公开记录的行为规格从零编写。
+
+**不做凭据与 DRM。** 没有实现、也不会实现 Steam / Klei 票据签发、会话伪造
+或校验绕过。
+
+**平台条款风险。** 修改客户端、第三方分发可能违反 Klei、Playdigious、Steam
+或苹果的相关条款，使用者自行承担。

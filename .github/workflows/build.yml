@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: dstmlite
+        working-directory: toolchain
 
     steps:
       - uses: actions/checkout@v5
@@ -45,16 +45,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: python-distributions
-          path: dstmlite/dist/*
+          path: toolchain/dist/*
           if-no-files-found: error
 
   ios:
-    name: iOS dylibs
+    name: Inject dylibs
     # Hosted macOS runners are arm64, matching the arm64-apple-ios target.
     runs-on: macos-latest
     defaults:
       run:
-        working-directory: dstmlite/ios
+        working-directory: inject
 
     steps:
       - uses: actions/checkout@v5
@@ -84,6 +84,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ios-dylibs
-          path: dstmlite/ios/build/*.dylib
+          name: inject-dylibs
+          path: inject/build/*.dylib
           if-no-files-found: error

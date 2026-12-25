@@ -3,8 +3,8 @@
 参考 DSTM 架构、从零实现的 DST 启动器工具链。洁净室产物，不含任何
 Klei / Playdigious / 原启动器作者的代码或资源。
 
-设计与实施计划见 [PLAN.md](PLAN.md)，逆向依据见仓库上层的
-`IPA_REVERSE_ANALYSIS.md` 与 `DSTM_LAUNCHER_DESIGN.md`。
+设计与实施计划见 [PLAN.md](../docs/PLAN.md)，逆向依据见
+`docs/IPA_REVERSE_ANALYSIS.md` 与 `docs/DSTM_LAUNCHER_DESIGN.md`。
 
 ## 两条前提
 
@@ -24,9 +24,9 @@ IPA 或解包结果，只在本地副本上操作，原文件不被修改。
 | 房间登记与自动进房 Lua | `room` | 已实现并验证 |
 | EasyTier 隧道配置生成 | `tunnel` | 已实现 |
 | PC 构建版本状态 | `version` | 已实现 |
-| 引擎内路径重定向 | `ios/changmods` | 源码，需 macOS 编译 |
-| 启动器运行时 | `ios/libdstmlauncher` | 源码，需 macOS 编译 |
-| 系统分享导入 | `ios/DSTModImport` | 源码，需 macOS 编译 |
+| 引擎内路径重定向 | `inject/changmods` | 源码，需 macOS 编译 |
+| 启动器运行时 | `inject/libdstmlauncher` | 源码，需 macOS 编译 |
+| 系统分享导入 | `inject/DSTModImport` | 源码，需 macOS 编译 |
 
 ## 安装
 
@@ -115,7 +115,7 @@ python -m pytest -q
 - **注入依赖零填充。** 实测原 IPA 有 6240 字节填充，够用。若换到其他构建
   填充不足，会抛 `NoPaddingError`，需要整体后移 `__TEXT` 段，v1 不做。
 - **注入会让签名失效。** 必须在 macOS 上重签，顺序不能反。
-- **iOS 代码未编译验证。** 本机是 Windows，`ios/` 下只有通过语法检查的
+- **iOS 代码未编译验证。** 本机是 Windows，`inject/` 下只有通过语法检查的
   源码，未在 Xcode 中实际编译。
 - **不处理贴图转码。** 从 PC `data` 直接打包得到的是 PC 原始资源；面向
   iOS 的贴图优化（KTEX 重编码）不在本项目范围。

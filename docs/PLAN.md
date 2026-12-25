@@ -5,8 +5,8 @@
 
 上游依据：
 
-- `../IPA_REVERSE_ANALYSIS.md`：静态证据与版本关系
-- `../DSTM_LAUNCHER_DESIGN.md`：行为级设计推断
+- `IPA_REVERSE_ANALYSIS.md`：静态证据与版本关系
+- `DSTM_LAUNCHER_DESIGN.md`：行为级设计推断
 
 ---
 
@@ -24,9 +24,9 @@
 | 房间选择与自动进房状态 | `room.py` |
 | EasyTier 隧道配置 | `tunnel.py` |
 | PC 构建版本状态 | `version.py` |
-| 引擎内路径重定向 | `ios/changmods` |
-| 运行时启动器 | `ios/libdstmlauncher` |
-| 系统分享导入 | `ios/DSTModImport` |
+| 引擎内路径重定向 | `inject/changmods` |
+| 运行时启动器 | `inject/libdstmlauncher` |
+| 系统分享导入 | `inject/DSTModImport` |
 
 ### 0.2 三条硬边界
 
@@ -206,9 +206,9 @@ version show | set
 
 | 组件 | 形态 | 职责 |
 |---|---|---|
-| `ios/changmods/changmods.c` | dylib | interpose 文件函数，重定向模组路径 |
-| `ios/libdstmlauncher/` | dylib | 启动器运行时：状态读取、UI 覆盖层、自动进房写入 |
-| `ios/DSTModImport/` | appex | Share Extension，接收 zip 并回调主应用 |
+| `inject/changmods/changmods.c` | dylib | interpose 文件函数，重定向模组路径 |
+| `inject/libdstmlauncher/` | dylib | 启动器运行时：状态读取、UI 覆盖层、自动进房写入 |
+| `inject/DSTModImport/` | appex | Share Extension，接收 zip 并回调主应用 |
 
 注入顺序（`Makefile`）：
 
