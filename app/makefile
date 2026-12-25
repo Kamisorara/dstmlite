@@ -20,7 +20,8 @@ OBJECTS  := $(patsubst %.m,$(OBJ)/%.o,$(SOURCES))
 
 CFLAGS   := -target $(TARGET) -isysroot $(SDK) -fobjc-arc -O2
 LDFLAGS  := -target $(TARGET) -isysroot $(SDK) -fobjc-arc
-LIBS     := -framework UIKit -framework Foundation -lz
+LIBS     := -framework UIKit -framework Foundation \
+            -framework UniformTypeIdentifiers -lz
 
 .DEFAULT_GOAL := ipa
 .PHONY: all ipa clean
