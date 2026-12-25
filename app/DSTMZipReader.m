@@ -8,10 +8,13 @@ static const uint32_t SIG_EOCD = 0x06054b50;
 static const uint32_t SIG_CENTRAL = 0x02014b50;
 static const uint32_t SIG_LOCAL = 0x04034b50;
 
-static const NSUInteger EOCD_MIN_SIZE = 22;
-static const NSUInteger EOCD_MAX_SCAN = 22 + 65535;
-static const NSUInteger IN_CHUNK = 64 * 1024;
-static const NSUInteger OUT_CHUNK = 256 * 1024;
+// enum rather than static const so buffer sizes stay compile-time constants.
+enum {
+    EOCD_MIN_SIZE = 22,
+    EOCD_MAX_SCAN = 22 + 65535,
+    IN_CHUNK = 64 * 1024,
+    OUT_CHUNK = 256 * 1024,
+};
 
 static uint16_t LE16(const uint8_t *p) {
     return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));

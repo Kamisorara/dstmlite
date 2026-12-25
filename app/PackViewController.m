@@ -45,16 +45,15 @@ static NSString *const kDSTMDataDirectory = @"data";
     _detailLabel.textColor = [UIColor secondaryLabelColor];
     _detailLabel.numberOfLines = 0;
 
-    _importButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    _importButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleHeadline];
-    [_importButton setTitle:@"导入 .dstpack" forState:UIControlStateNormal];
+    UIButtonConfiguration *config = [UIButtonConfiguration filledButtonConfiguration];
+    config.title = @"导入 .dstpack";
+    config.contentInsets = NSDirectionalEdgeInsetsMake(14, 20, 14, 20);
+    config.cornerStyle = UIButtonConfigurationCornerStyleMedium;
+
+    _importButton = [UIButton buttonWithConfiguration:config];
     [_importButton addTarget:self
                       action:@selector(importTapped)
             forControlEvents:UIControlEventTouchUpInside];
-    _importButton.backgroundColor = [UIColor systemBlueColor];
-    [_importButton setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    _importButton.layer.cornerRadius = 8.0;
-    _importButton.contentEdgeInsets = UIEdgeInsetsMake(14, 20, 14, 20);
 
     _progressView = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
     _progressView.hidden = YES;
@@ -173,7 +172,7 @@ static NSString *const kDSTMDataDirectory = @"data";
 
     UTType *type = [UTType typeWithIdentifier:kDSTMPackType];
     if (type == nil) {
-        type = [UTType typeWithIdentifier:UTTypeZipArchiveIdentifier];
+        type = [UTType typeWithFilenameExtension:@"zip"];
     }
 
     UIDocumentPickerViewController *picker =
@@ -329,5 +328,4 @@ static NSString *const kDSTMDataDirectory = @"data";
     });
 }
 
-@end
 @end
