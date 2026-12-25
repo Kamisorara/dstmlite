@@ -27,7 +27,7 @@ static NSString *const kDSTMDataDirectory = @"data";
     [super viewDidLoad];
 
     self.title = @"数据包";
-    self.view.backgroundColor = [UIColor systemBackground];
+    self.view.backgroundColor = [UIColor systemBackgroundColor];
 
     [self buildInterface];
     [self refreshStatus];
@@ -50,7 +50,7 @@ static NSString *const kDSTMDataDirectory = @"data";
     config.contentInsets = NSDirectionalEdgeInsetsMake(14, 20, 14, 20);
     config.cornerStyle = UIButtonConfigurationCornerStyleMedium;
 
-    _importButton = [UIButton buttonWithConfiguration:config];
+    _importButton = [UIButton buttonWithConfiguration:config primaryAction:nil];
     [_importButton addTarget:self
                       action:@selector(importTapped)
             forControlEvents:UIControlEventTouchUpInside];
