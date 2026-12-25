@@ -87,3 +87,41 @@ jobs:
           name: inject-dylibs
           path: inject/build/*.dylib
           if-no-files-found: error
+
+  launcher:
+    name: Launcher IPA
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Build unsigned IPA
+        run: make ipa
+
+      - name: Inspect product
+        run: |
+          file build/dstmlite.app/dstmlite
+          echo "--- install name check ---"
+          otool -L build/dstmlite.app/dstmlite
+          echo "--- bundle contents ---"
+          ls -la build/dstmlite.app
+
+      - name: Sanity check the IPA
+        run: |
+          unzip -l build/dstmlite.ipa
+          unzip -l build/dstmlite.ipa | grep -q "Payload/dstmlite.app/Info.plist"
+          echo "IPA structure OK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launcher-ipa
+          path: app/build/dstmlite.ipa
+          if-no-files-found: error
