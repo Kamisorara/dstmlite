@@ -1,0 +1,88 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python package
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dstmlite
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install toolchain
+        run: |
+          python -m pip install --upgrade pip
+          pip install build pytest
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Build distributions
+        run: python -m build
+
+      - name: Smoke test the CLI
+        run: |
+          pip install dist/*.whl
+          dstmlite --version
+          dstmlite --help
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-distributions
+          path: dstmlite/dist/*
+          if-no-files-found: error
+
+  ios:
+    name: iOS dylibs
+    # macos-14 runners are arm64, matching the arm64-apple-ios target.
+    runs-on: macos-14
+    defaults:
+      run:
+        working-directory: dstmlite/ios
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          xcrun clang --version
+
+      - name: Build dylibs
+        run: make dylibs
+
+      - name: Inspect products
+        run: |
+          file build/*.dylib
+          echo "--- libdstmlauncher dependencies ---"
+          otool -L build/libdstmlauncher.dylib
+          echo "--- ChangMods dependencies ---"
+          otool -L build/ChangMods.dylib
+
+      - name: Verify interpose section
+        run: |
+          # changmods only works if dyld can find this section.
+          otool -l build/ChangMods.dylib | grep -q __interpose
+          echo "__interpose section present"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-dylibs
+          path: dstmlite/ios/build/*.dylib
+          if-no-files-found: error

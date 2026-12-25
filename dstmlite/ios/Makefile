@@ -1,0 +1,72 @@
+# Build pipeline for the iOS side of dstmlite.
+#
+# Requires macOS + Xcode. Every step operates on a working copy; the source
+# IPA and its contents are never modified.
+#
+# Usage:
+#   make prepare IPA=/path/to/YourCopy.ipa
+#   make dylibs
+#   make inject
+#   make sign IDENTITY="Apple Development: Name (TEAMID)"
+#
+# or all at once:
+#   make all IPA=/path/to/YourCopy.ipa IDENTITY="Apple Development: ..."
+
+IPA          ?=
+WORK         ?= build
+APP          ?= $(WORK)/Payload/dontstarvetogether.app
+SDK          ?= $(shell xcrun --sdk iphoneos --show-sdk-path)
+TARGET       ?= arm64-apple-ios15.0
+IDENTITY     ?= -
+LAUNCHER     ?= $(WORK)/libdstmlauncher.dylib
+CHANGMODS    ?= $(WORK)/ChangMods.dylib
+
+.DEFAULT_GOAL := all
+.PHONY: all prepare dylibs inject sign clean
+
+all: prepare dylibs inject sign
+
+prepare:
+	@test -n "$(IPA)" || { echo "set IPA=/path/to/YourCopy.ipa"; exit 1; }
+	@rm -rf "$(WORK)"
+	@mkdir -p "$(WORK)"
+	unzip -q "$(IPA)" -d "$(WORK)"
+	@test -d "$(APP)" || { echo "no .app found in IPA"; exit 1; }
+	@echo "prepared $(APP)"
+
+$(LAUNCHER): libdstmlauncher/dstm_launcher.m libdstmlauncher/dstm_launcher.h
+	@mkdir -p $(WORK)
+	xcrun clang -target $(TARGET) -isysroot $(SDK) \
+		-fobjc-arc -fvisibility=hidden -dynamiclib \
+		-Wl,-install_name,@executable_path/libdstmlauncher.dylib \
+		-framework Foundation -framework UIKit \
+		-o $@ $<
+
+$(CHANGMODS): changmods/changmods.c
+	@mkdir -p $(WORK)
+	xcrun clang -target $(TARGET) -isysroot $(SDK) \
+		-fvisibility=hidden -dynamiclib \
+		-Wl,-install_name,@executable_path/ChangMods.dylib \
+		-o $@ $<
+
+dylibs: $(LAUNCHER) $(CHANGMODS)
+
+inject: dylibs
+	@test -d "$(APP)" || { echo "run 'make prepare IPA=...' first"; exit 1; }
+	cp "$(LAUNCHER)" "$(APP)/libdstmlauncher.dylib"
+	cp "$(CHANGMODS)" "$(APP)/ChangMods.dylib"
+	dstmlite macho inject "$(APP)/dontstarvetogether" \
+		--dylib @executable_path/libdstmlauncher.dylib
+	@echo "injected launcher dylib"
+
+sign:
+	@test -d "$(APP)" || { echo "nothing to sign"; exit 1; }
+	@echo "re-signing every nested bundle with $(IDENTITY)"
+	@find "$(APP)" -type d -name "*.appex" -o -type d -name "*.framework" | while read -r bundle; do \
+		codesign --force --sign "$(IDENTITY)" "$$bundle"; \
+	done
+	codesign --force --sign "$(IDENTITY)" "$(APP)"
+	codesign --verify --deep --strict "$(APP)"
+
+clean:
+	rm -rf "$(WORK)"

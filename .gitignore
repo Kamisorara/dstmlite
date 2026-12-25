@@ -1,0 +1,29 @@
+# --- proprietary content: never commit -------------------------------
+# Extracted Klei/Playdigious game code and assets.
+ipa_extracted/
+*.ipa
+*.dstpack
+*.dstpack.zip
+*.app/
+Payload/
+
+# --- build outputs ----------------------------------------------------
+build/
+dist/
+*.dylib
+*.orig
+*.tmp
+*.egg-info/
+
+# --- python -----------------------------------------------------------
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# --- editors / os -----------------------------------------------------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

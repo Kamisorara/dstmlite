@@ -1,0 +1,285 @@
+"""Command line entry point for dstmlite."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+
+from . import __version__, dstpack, macho, mods, room, tunnel, version
+
+
+def _print(data) -> None:
+    print(json.dumps(data, ensure_ascii=False, indent=2, default=str))
+
+
+def _mod_summary(rec: mods.ModRecord) -> dict:
+    info = rec.info
+    return {
+        "folder": rec.folder,
+        "name": info.name if info else "",
+        "version": info.version if info else "",
+        "api_version": info.api_version if info else None,
+        "client_only": info.client_only if info else None,
+        "warnings": rec.warnings,
+    }
+
+
+def cmd_macho(args: argparse.Namespace) -> int:
+    if args.action == "inject":
+        before = macho.parse(args.path)
+        after = macho.inject_dylib(args.path, args.dylib, backup=not args.no_backup)
+        _print(
+            {
+                "path": str(after.path),
+                "ncmds": [before.ncmds, after.ncmds],
+                "sizeofcmds": [before.sizeofcmds, after.sizeofcmds],
+                "dylibs": [len(before.dylibs), len(after.dylibs)],
+                "padding": [before.padding, after.padding],
+                "injected": args.dylib,
+            }
+        )
+        return 0
+
+    img = macho.parse(args.path)
+    dylibs = [{"kind": d.kind, "path": d.path} for d in img.dylibs]
+    _print(
+        {
+            "path": str(img.path),
+            "arch": "arm64" if img.is_arm64 else hex(img.cputype),
+            "filetype": img.filetype,
+            "ncmds": img.ncmds,
+            "sizeofcmds": img.sizeofcmds,
+            "padding": img.padding,
+            "size": img.file_size,
+            "dylibs": dylibs,
+        }
+    )
+    return 0
+
+
+def cmd_pack(args: argparse.Namespace) -> int:
+    if args.action == "pack":
+        if not args.src or not args.out:
+            raise ValueError("pack requires --src <data dir> and --out <file.dstpack>")
+        info = dstpack.pack(args.src, args.out, build=args.build)
+        _print(
+            {
+                "path": str(info.path),
+                "files": info.file_count,
+                "bytes": info.total_size,
+                "top_level": info.top_level(),
+            }
+        )
+        return 0
+
+    if args.action == "unpack":
+        if not args.out:
+            raise ValueError("unpack requires --out <directory>")
+        count = dstpack.unpack(args.path, args.out)
+        _print({"path": str(args.out), "extracted": count})
+        return 0
+
+    if args.action == "verify":
+        res = dstpack.verify(args.path)
+        _print(
+            {
+                "path": str(res.path),
+                "ok": res.ok,
+                "mode": res.mode,
+                "checked": res.checked,
+                "problems": res.problems[:20],
+            }
+        )
+        return 0 if res.ok else 1
+
+    info = dstpack.inspect(args.path)
+    payload = {
+        "path": str(info.path),
+        "files": info.file_count,
+        "bytes": info.total_size,
+        "top_level": info.top_level(),
+        "has_manifest": info.manifest is not None,
+    }
+    if info.manifest:
+        payload["build"] = info.manifest.get("build")
+    _print(payload)
+    return 0
+
+
+def cmd_mod(args: argparse.Namespace) -> int:
+    if args.action == "import":
+        rec = mods.import_zip(args.zip, args.root)
+        _print(
+            {
+                "folder": rec.folder,
+                "path": str(rec.path),
+                "sha256": rec.sha256,
+                "size": rec.size,
+                "name": rec.info.name if rec.info else "",
+                "version": rec.info.version if rec.info else "",
+                "warnings": rec.warnings,
+            }
+        )
+        return 0
+
+    if args.action == "settings":
+        records = mods.scan(args.root)
+        path = mods.write_modsettings(records, args.out)
+        _print({"path": str(path), "mods": [r.folder for r in records]})
+        return 0
+
+    if args.action == "check":
+        records = mods.scan(args.root)
+        issues = mods.validate(records)
+        _print({"mods": len(records), "issues": issues})
+        return 1 if issues else 0
+
+    records = mods.scan(args.root)
+    _print([_mod_summary(r) for r in records])
+    return 0
+
+
+def cmd_room(args: argparse.Namespace) -> int:
+    registry = room.RoomRegistry(args.store)
+
+    if args.action == "add":
+        r = room.Room(
+            id=args.id,
+            ip=args.ip,
+            port=args.port,
+            name=args.name,
+            password=args.password,
+            tunnel_host=args.tunnel_host or "",
+            tunnel_port=args.tunnel_port,
+        )
+        registry.add(r)
+        _print({"added": r.id, "connect": f"{r.connect_host}:{r.connect_port}"})
+        return 0
+
+    if args.action == "remove":
+        _print({"removed": registry.remove(args.id)})
+        return 0
+
+    if args.action == "autojoin":
+        r = registry.get(args.id)
+        if r is None:
+            print(f"unknown room: {args.id}", file=sys.stderr)
+            return 2
+        path = room.write_auto_join(r, args.out, ts=args.ts, nonce=args.nonce)
+        lua = room.render_auto_join(r, ts=args.ts, nonce=args.nonce)
+        _print({"path": str(path), "lua": lua})
+        return 0
+
+    _print([r.__dict__ for r in registry.all()])
+    return 0
+
+
+def cmd_tunnel(args: argparse.Namespace) -> int:
+    cfg = tunnel.build_for_room(
+        args.remote_host,
+        args.remote_port,
+        local_host=args.local_host,
+        local_port=args.local_port,
+        network_name=args.network,
+        network_secret=args.secret,
+    )
+    path = cfg.write(args.out)
+    _print({"path": str(path), "endpoints": cfg.local_endpoints()})
+    return 0
+
+
+def cmd_version(args: argparse.Namespace) -> int:
+    if args.action == "set":
+        state = version.set_pc_version(
+            args.dir,
+            args.pc_version,
+            pack_name=args.pack_name,
+            pack_sha256=args.pack_sha256,
+        )
+        _print(state.__dict__)
+        return 0
+
+    state = version.read(args.dir)
+    _print(state.__dict__)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="dstmlite",
+        description="Clean-room launcher toolchain for DST (bring your own IPA).",
+    )
+    p.add_argument("--version", action="version", version=__version__)
+    sub = p.add_subparsers(dest="group", required=True)
+
+    m = sub.add_parser("macho", help="inspect or patch a Mach-O image")
+    m.add_argument("action", choices=["inspect", "inject"])
+    m.add_argument("path")
+    m.add_argument("--dylib", default="@executable_path/libdstmlauncher.dylib")
+    m.add_argument("--no-backup", action="store_true")
+    m.set_defaults(func=cmd_macho)
+
+    k = sub.add_parser("pack", help="build, inspect, unpack or verify a .dstpack")
+    k.add_argument("action", choices=["inspect", "pack", "unpack", "verify"])
+    k.add_argument("path", nargs="?")
+    k.add_argument("--src")
+    k.add_argument("--out")
+    k.add_argument("--build", default="0")
+    k.set_defaults(func=cmd_pack)
+
+    d = sub.add_parser("mod", help="import and manage PC mods")
+    d.add_argument("action", choices=["import", "list", "settings", "check"])
+    d.add_argument("zip", nargs="?")
+    d.add_argument("--root", default="mods")
+    d.add_argument("--out", default="modsettings.lua")
+    d.set_defaults(func=cmd_mod)
+
+    r = sub.add_parser("room", help="manage rooms and auto-join state")
+    r.add_argument("action", choices=["add", "remove", "list", "autojoin"])
+    r.add_argument("id", nargs="?")
+    r.add_argument("--ip", default="")
+    r.add_argument("--port", type=int, default=10999)
+    r.add_argument("--name", default="")
+    r.add_argument("--password", default="")
+    r.add_argument("--tunnel-host", default="")
+    r.add_argument("--tunnel-port", type=int, default=0)
+    r.add_argument("--store", default="rooms.json")
+    r.add_argument("--out", default="dstm_auto_join.lua")
+    r.add_argument("--ts", type=int, default=None)
+    r.add_argument("--nonce", default=None)
+    r.set_defaults(func=cmd_room)
+
+    t = sub.add_parser("tunnel", help="generate an EasyTier config")
+    t.add_argument("action", choices=["config"])
+    t.add_argument("remote_host")
+    t.add_argument("remote_port", type=int, nargs="?", default=10999)
+    t.add_argument("--local-host", default="127.0.0.1")
+    t.add_argument("--local-port", type=int, default=10999)
+    t.add_argument("--network", default="dst-room")
+    t.add_argument("--secret", default="")
+    t.add_argument("--out", default="easytier.toml")
+    t.set_defaults(func=cmd_tunnel)
+
+    v = sub.add_parser("version", help="show or set the PC build version")
+    v.add_argument("action", choices=["show", "set"])
+    v.add_argument("dir", nargs="?", default=".")
+    v.add_argument("pc_version", nargs="?")
+    v.add_argument("--pack-name", default="")
+    v.add_argument("--pack-sha256", default="")
+    v.set_defaults(func=cmd_version)
+
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return args.func(args)
+    except Exception as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

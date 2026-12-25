@@ -1,0 +1,8 @@
+# Keep every text file LF on checkout. The iOS Makefile and any shell
+# snippets break under CRLF on Linux and macOS runners.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.car binary
