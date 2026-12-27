@@ -4,6 +4,7 @@ import hashlib
 import plistlib
 import struct
 import zipfile
+import pytest
 
 from dstmlite import engine
 
@@ -35,11 +36,29 @@ def baseline_for(blob: bytes, version: str = "2.3.1") -> engine.EngineBaseline:
     )
 
 
-def test_official_baseline_pins_expected_version():
-    assert engine.OFFICIAL_BASELINE.version == "2.3.1"
-    assert engine.OFFICIAL_BASELINE.build == "0"
+def test_default_baseline_pins_decrypted_2_3_3():
+    assert engine.DEFAULT_ENGINE_VERSION == "2.3.3"
+    assert engine.OFFICIAL_BASELINE.version == "2.3.3"
+    assert engine.OFFICIAL_BASELINE.build == "2"
     assert engine.OFFICIAL_BASELINE.bundle_id == "com.playdigious.dst"
-    assert len(engine.OFFICIAL_BASELINE.executable_sha256) == 64
+    assert engine.OFFICIAL_BASELINE.executable_size == 14_829_952
+    assert (
+        engine.OFFICIAL_BASELINE.executable_sha256
+        == "c3c1a71ab26a0cf6e32f2e9faa0f57d5bb4365733e9431c34ec237d58da5a6c0"
+    )
+
+
+def test_legacy_2_3_1_baseline_remains_selectable():
+    baseline = engine.baseline_for_version("2.3.1")
+    assert baseline is engine.BASELINE_2_3_1
+    assert baseline.version == "2.3.1"
+    assert baseline.build == "0"
+    assert baseline.executable_size == 14_619_365
+
+
+def test_unknown_baseline_is_rejected():
+    with pytest.raises(engine.UnknownEngineBaselineError):
+        engine.baseline_for_version("9.9.9")
 
 
 def test_verify_macho_accepts_matching_baseline(tmp_path):
@@ -105,3 +124,30 @@ def test_verify_ipa_rejects_wrong_version(tmp_path):
     result = engine.verify_ipa(path, baseline=baseline_for(blob))
     assert not result.ok
     assert any("CFBundleShortVersionString mismatch" in item for item in result.problems)
+
+
+def test_verify_ipa_accepts_2_3_3_baseline(tmp_path):
+    blob = build_macho_blob()
+    baseline = engine.baseline_for_version("2.3.3")
+    baseline = engine.EngineBaseline(
+        version=baseline.version,
+        build=baseline.build,
+        bundle_id=baseline.bundle_id,
+        executable_path=baseline.executable_path,
+        executable_size=len(blob),
+        executable_sha256=hashlib.sha256(blob).hexdigest(),
+        cryptid=0,
+    )
+    plist = {
+        "CFBundleShortVersionString": "2.3.3",
+        "CFBundleVersion": "2",
+        "CFBundleIdentifier": "com.playdigious.dst",
+    }
+    path = tmp_path / "engine.ipa"
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr(engine.INFO_PLIST_PATH, plistlib.dumps(plist))
+        zf.writestr(engine.EXECUTABLE_PATH, blob)
+
+    result = engine.verify_ipa(path, baseline=baseline)
+    assert result.ok
+    assert result.problems == []

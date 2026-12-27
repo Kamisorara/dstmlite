@@ -21,6 +21,7 @@ IPA 或解包结果，只在本地副本上操作，原文件不被修改。
 | 解析 Mach-O、注入 `LC_LOAD_DYLIB` | `macho` | 已实现并验证 |
 | `.dstpack` 打包 / 解包 / 校验 | `dstpack` | 已实现并验证 |
 | PC 模组导入、`modinfo.lua` 解析 | `mods` | 已实现并验证 |
+| Steam Workshop 公开元数据 | `workshop` | 已实现；不自动下载或绕过权限 |
 | 房间登记与自动进房 Lua | `room` | 已实现并验证 |
 | EasyTier 隧道配置生成 | `tunnel` | 已实现 |
 | PC 构建版本状态 | `version` | 已实现 |
@@ -74,6 +75,15 @@ dstmlite tunnel config 203.0.113.7 --out easytier.toml
 
 # 版本状态
 dstmlite version set . 768513 --pack-name dstm_media_768513.dstpack
+
+# 引擎基线：默认 2.3.3，旧基线可显式选择
+dstmlite engine show
+dstmlite engine verify-ipa YourCopy.ipa --baseline 2.3.3
+dstmlite engine verify-ipa YourCopy.ipa --baseline 2.3.1
+
+# 只读查询公开 Workshop 元数据；获取内容仍走 Steam Client / SteamCMD
+dstmlite workshop info 123456789
+dstmlite workshop info "https://steamcommunity.com/sharedfiles/filedetails/?id=123456789"
 ```
 
 ## 实测结果
@@ -107,8 +117,9 @@ inspect in: 0.04s
 python -m pytest -q
 ```
 
-66 项，覆盖 Mach-O 解析与注入、打包往返与篡改检测、Lua 字面量解析、模组
-导入、房间状态、隧道配置、版本状态和 CLI 全流程。
+96 项，覆盖 Mach-O 解析与注入、打包往返与篡改检测、Lua 字面量解析、模组
+导入、房间状态、隧道配置、版本状态、账号身份、引擎基线、Workshop 元数据和
+CLI 全流程。
 
 ## 已知限制
 

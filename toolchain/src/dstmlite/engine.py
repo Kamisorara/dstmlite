@@ -1,4 +1,4 @@
-"""Pinned official DST iOS engine baseline.
+"""Pinned official DST iOS engine baselines.
 
 The binary itself is user supplied and never distributed. Only its version,
 size and cryptographic digest are recorded here so injection fails loudly on
@@ -14,8 +14,8 @@ import zipfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-ENGINE_VERSION = "2.3.1"
-ENGINE_BUILD = "0"
+ENGINE_VERSION = "2.3.3"
+ENGINE_BUILD = "2"
 ENGINE_BUNDLE_ID = "com.playdigious.dst"
 EXECUTABLE_PATH = "Payload/dontstarvetogether.app/dontstarvetogether"
 INFO_PLIST_PATH = "Payload/dontstarvetogether.app/Info.plist"
@@ -35,6 +35,10 @@ class NotAnIPAError(EngineError):
 
 class EngineBaselineError(EngineError):
     """The supplied engine does not match the pinned baseline."""
+
+
+class UnknownEngineBaselineError(EngineError):
+    """The requested engine version has no recorded baseline."""
 
 
 @dataclass(frozen=True)
@@ -58,9 +62,9 @@ class EngineVerification:
     sha256: str = ""
 
 
-OFFICIAL_BASELINE = EngineBaseline(
-    version=ENGINE_VERSION,
-    build=ENGINE_BUILD,
+BASELINE_2_3_1 = EngineBaseline(
+    version="2.3.1",
+    build="0",
     bundle_id=ENGINE_BUNDLE_ID,
     executable_path=EXECUTABLE_PATH,
     executable_size=14_619_365,
@@ -69,6 +73,37 @@ OFFICIAL_BASELINE = EngineBaseline(
     ),
     cryptid=0,
 )
+
+BASELINE_2_3_3 = EngineBaseline(
+    version=ENGINE_VERSION,
+    build=ENGINE_BUILD,
+    bundle_id=ENGINE_BUNDLE_ID,
+    executable_path=EXECUTABLE_PATH,
+    executable_size=14_829_952,
+    executable_sha256=(
+        "c3c1a71ab26a0cf6e32f2e9faa0f57d5bb4365733e9431c34ec237d58da5a6c0"
+    ),
+    cryptid=0,
+)
+
+ENGINE_BASELINES: dict[str, EngineBaseline] = {
+    "2.3.1": BASELINE_2_3_1,
+    "2.3.3": BASELINE_2_3_3,
+}
+DEFAULT_ENGINE_VERSION = "2.3.3"
+OFFICIAL_BASELINE = ENGINE_BASELINES[DEFAULT_ENGINE_VERSION]
+
+
+def baseline_for_version(version: str) -> EngineBaseline:
+    """Return a recorded baseline; never invent one for unknown versions."""
+
+    normalized = version.strip()
+    if normalized not in ENGINE_BASELINES:
+        raise UnknownEngineBaselineError(
+            f"no recorded baseline for engine {normalized}; "
+            "supported versions: " + ", ".join(sorted(ENGINE_BASELINES))
+        )
+    return ENGINE_BASELINES[normalized]
 
 
 def _hash_stream(stream) -> tuple[int, str]:

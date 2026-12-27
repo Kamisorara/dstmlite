@@ -7,7 +7,18 @@ from dataclasses import asdict
 import json
 import sys
 
-from . import __version__, account, dstpack, engine, macho, mods, room, tunnel, version
+from . import (
+    __version__,
+    account,
+    dstpack,
+    engine,
+    macho,
+    mods,
+    room,
+    tunnel,
+    version,
+    workshop,
+)
 
 
 def _print(data) -> None:
@@ -268,17 +279,24 @@ def cmd_account(args: argparse.Namespace) -> int:
 
 
 def cmd_engine(args: argparse.Namespace) -> int:
+    baseline = engine.baseline_for_version(args.baseline)
     if args.action == "show":
-        _print(engine.baseline_payload())
+        _print(engine.baseline_payload(baseline))
         return 0
 
     if args.action == "verify":
-        result = engine.verify_macho(args.path)
+        result = engine.verify_macho(args.path, baseline=baseline)
     else:
-        result = engine.verify_ipa(args.path)
+        result = engine.verify_ipa(args.path, baseline=baseline)
 
     _print(engine.verification_payload(result))
     return 0 if result.ok else 1
+
+
+def cmd_workshop(args: argparse.Namespace) -> int:
+    item = workshop.fetch_item_details(args.value, timeout=args.timeout)
+    _print(workshop.payload(item))
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -368,10 +386,21 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--count", type=int, default=2000)
     a.set_defaults(func=cmd_account)
 
-    e = sub.add_parser("engine", help="show or verify the pinned 2.3.1 engine baseline")
+    e = sub.add_parser("engine", help="show or verify a pinned engine baseline")
     e.add_argument("action", choices=["show", "verify", "verify-ipa"])
     e.add_argument("path", nargs="?")
+    e.add_argument(
+        "--baseline",
+        choices=sorted(engine.ENGINE_BASELINES),
+        default=engine.DEFAULT_ENGINE_VERSION,
+    )
     e.set_defaults(func=cmd_engine)
+
+    w = sub.add_parser("workshop", help="inspect public Steam Workshop metadata")
+    w.add_argument("action", choices=["info"])
+    w.add_argument("value", help="Workshop item ID or sharedfiles URL")
+    w.add_argument("--timeout", type=float, default=20.0)
+    w.set_defaults(func=cmd_workshop)
 
     return p
 
