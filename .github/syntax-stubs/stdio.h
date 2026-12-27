@@ -24,6 +24,8 @@ off_t ftello(FILE *stream);
 int ferror(FILE *stream);
 int remove(const char *path);
 int printf(const char *format, ...);
+extern FILE *stderr;
+int fprintf(FILE *stream, const char *format, ...);
 int snprintf(char *buffer, size_t size, const char *format, ...);
 int vsnprintf(char *buffer, size_t size, const char *format, va_list args);
 #endif
