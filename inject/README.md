@@ -91,6 +91,19 @@ dylib 必须被真正加载进进程，也就是必须先完成 `macho inject`�
 SHA-256，否则只做 ZIP CRC），在 `data.incoming` 暂存目录解包成功后才原子
 替换旧目录，并重写 `version.json` / `dstm-version.txt` / `dstm_pc_version.lua`。
 
+游戏内有两条导入路径，参考 DSTM 的接口设计：
+
+1. 面板"导入资源包"按钮：`UIDocumentPickerViewController` 在独立
+   `UIWindow` 上呈现，不依赖游戏自身的 rootViewController；
+2. 文件共享收件箱：`make declare` 会给 Info.plist 写入
+   `UIFileSharingEnabled`，在"文件"App / Finder 里把 `.dstpack` / `.zip`
+   拷进游戏 Documents 的 `dstpack` 文件夹，下次启动自动校验导入，完成后
+   文件改名加 `.done` 后缀。
+
+DSTM 原版走的是 Share Extension（`PlugIns/DSTModImport.appex`）接收分享
+文件并通过 `dstmodmgrpc://import` URL scheme 唤起主应用；我们不在游戏
+IPA 里嵌扩展，改用文档选择器与文件共享收件箱覆盖同样的场景。
+
 这样 PC 资源包可以按构建增量覆盖，同时不会把 iOS 引擎专属内容一起换掉。
 
 路径根会优先解析 `group.com.dstmlite.shared`；主程序没有该 entitlement 时，

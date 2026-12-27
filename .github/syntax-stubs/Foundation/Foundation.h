@@ -156,6 +156,7 @@ enum {
 - (nullable instancetype)initWithString:(NSString *)string;
 - (NSURL *)URLByAppendingPathComponent:(NSString *)component;
 - (NSURL *)URLByAppendingPathComponent:(NSString *)component isDirectory:(BOOL)directory;
+- (NSURL *)URLByAppendingPathExtension:(NSString *)extension;
 - (NSURL *)URLByDeletingLastPathComponent;
 - (BOOL)checkResourceIsReachableAndReturnError:(NSError **)error;
 - (BOOL)startAccessingSecurityScopedResource;

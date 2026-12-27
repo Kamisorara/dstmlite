@@ -219,6 +219,72 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
                                                    isDirectory:YES];
 }
 
++ (NSURL *)inboxDirectory {
+    NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(
+        NSDocumentDirectory, NSUserDomainMask, YES);
+    NSString *documents = paths.firstObject ?: NSTemporaryDirectory();
+    NSURL *inbox = [[NSURL fileURLWithPath:documents isDirectory:YES]
+        URLByAppendingPathComponent:@"dstpack" isDirectory:YES];
+    [[NSFileManager defaultManager] createDirectoryAtURL:inbox
+                             withIntermediateDirectories:YES
+                                              attributes:nil
+                                                   error:nil];
+    return inbox;
+}
+
++ (NSArray<NSURL *> *)pendingInboxPacks {
+    NSArray<NSURL *> *contents = [[NSFileManager defaultManager]
+        contentsOfDirectoryAtURL:[self inboxDirectory]
+      includingPropertiesForKeys:nil
+                         options:0
+                           error:nil];
+    NSMutableArray<NSURL *> *pending = [NSMutableArray array];
+    for (NSURL *url in contents) {
+        NSString *name = url.lastPathComponent.lowercaseString;
+        if (![name hasSuffix:@".dstpack"] && ![name hasSuffix:@".zip"]) {
+            continue;
+        }
+        [pending addObject:url];
+    }
+    return pending;
+}
+
++ (void)importPendingInboxPacks:(DSTMPackProgressBlock)progress
+                     completion:(void (^)(NSUInteger imported,
+                                          NSUInteger failed))completion {
+    NSURL *dataRoot = [self packDataRoot];
+    NSURL *shared = [self sharedContainer];
+    NSString *stateDir = [shared.path
+        stringByAppendingPathComponent:@"DoNotStarveTogether"];
+
+    dispatch_async(dispatch_get_global_queue(0, 0), ^{
+        NSFileManager *fm = [NSFileManager defaultManager];
+        __block NSUInteger imported = 0;
+        __block NSUInteger failed = 0;
+        for (NSURL *url in [self pendingInboxPacks]) {
+            [self runImportPackAtURL:url
+                            dataRoot:dataRoot
+                            stateDir:stateDir
+                            progress:progress
+                          completion:^(NSString *summary, NSError *error) {
+                if (error == nil) {
+                    imported++;
+                    [fm moveItemAtURL:url
+                                toURL:[url URLByAppendingPathExtension:@"done"]
+                                error:nil];
+                } else {
+                    failed++;
+                    NSLog(@"[dstmlite] inbox import failed: %@",
+                        error.localizedDescription);
+                }
+            }];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completion(imported, failed);
+        });
+    });
+}
+
 + (NSString *)stringFromValue:(id)value {
     if (value == nil || [value isKindOfClass:[NSNull class]]) {
         return nil;

@@ -38,6 +38,7 @@ typedef struct NSDirectionalEdgeInsets { CGFloat top, leading, bottom, trailing;
 #define UIAlertActionStyleDefault 0
 #define UIAlertActionStyleCancel 1
 #define UIAlertControllerStyleAlert 1
+#define UIWindowLevelAlert 2000.0
 #define NSJSONWritingPrettyPrinted (1UL << 0)
 #define NSStringEnumerationByComposedCharacterSequences (1UL << 1)
 #define NSTextAlignmentCenter 1
@@ -90,6 +91,7 @@ typedef long dispatch_once_t;
 - (void)presentViewController:(UIViewController *)controller animated:(BOOL)flag completion:(void (^)(void))completion;
 - (void)dismissViewControllerAnimated:(BOOL)flag completion:(void (^)(void))completion;
 @property(readonly, strong) UIViewController *presentedViewController;
+@property(readonly, strong) UIViewController *presentingViewController;
 @property(readonly, strong) NSExtensionContext *extensionContext;
 @end
 
@@ -138,7 +140,9 @@ typedef long dispatch_once_t;
 @interface UIWindow : UIView
 @property(strong) UIViewController *rootViewController;
 @property(nonatomic, getter=isKeyWindow) BOOL keyWindow;
+@property(nonatomic) CGFloat windowLevel;
 - (void)makeKeyAndVisible;
+- (nullable instancetype)initWithWindowScene:(UIScene *)windowScene;
 @end
 
 @interface UIScene : NSObject

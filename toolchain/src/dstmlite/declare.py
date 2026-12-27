@@ -69,7 +69,16 @@ def declare_dstpack(app_dir: str | os.PathLike[str]) -> dict:
         doc_types.append(_document_type())
         plist["CFBundleDocumentTypes"] = doc_types
 
-    if uti_added or doc_added:
+    # Expose the app's Documents in Files/Finder so packs can be copied into
+    # the inbox folder without a share extension.
+    sharing_added = plist.get("UIFileSharingEnabled") is not True
+    if sharing_added:
+        plist["UIFileSharingEnabled"] = True
+    opening_added = plist.get("LSSupportsOpeningDocumentsInPlace") is not True
+    if opening_added:
+        plist["LSSupportsOpeningDocumentsInPlace"] = True
+
+    if uti_added or doc_added or sharing_added or opening_added:
         with plist_path.open("wb") as fh:
             plistlib.dump(plist, fh, fmt=plistlib.FMT_XML)
 
@@ -78,4 +87,6 @@ def declare_dstpack(app_dir: str | os.PathLike[str]) -> dict:
         "uti": PACK_UTI,
         "uti_added": uti_added,
         "document_type_added": doc_added,
+        "file_sharing_added": sharing_added,
+        "open_in_place_added": opening_added,
     }

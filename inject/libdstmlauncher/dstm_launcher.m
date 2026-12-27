@@ -369,6 +369,7 @@ static void DSTMShowOverlay(NSString *message) {
 @interface DSTMPanelController : NSObject <UIDocumentPickerDelegate>
 @property(nonatomic, strong) DSTMPanelView *panel;
 @property(nonatomic, strong) UIDocumentPickerViewController *picker;
+@property(nonatomic, strong) UIWindow *pickerWindow;
 @property(nonatomic, assign) BOOL importing;
 + (instancetype)sharedController;
 - (void)mountInKeyWindow;
@@ -487,11 +488,36 @@ static DSTMPanelController *gPanelController = nil;
         initForOpeningContentTypes:types asCopy:NO];
     self.picker.allowsMultipleSelection = NO;
     self.picker.delegate = self;
-    [top presentViewController:self.picker animated:YES completion:nil];
+    if (self.pickerWindow == nil) {
+        UIWindowScene *scene = nil;
+        for (UIScene *candidate in
+            [UIApplication sharedApplication].connectedScenes) {
+            if ([candidate isKindOfClass:[UIWindowScene class]]) {
+                scene = (UIWindowScene *)candidate;
+                break;
+            }
+        }
+        if (scene != nil) {
+            self.pickerWindow = [[UIWindow alloc] initWithWindowScene:scene];
+        } else {
+            self.pickerWindow = [[UIWindow alloc]
+                initWithFrame:DSTMKeyWindow().bounds];
+        }
+        self.pickerWindow.windowLevel = UIWindowLevelAlert + 100.0;
+        self.pickerWindow.rootViewController = [[UIViewController alloc] init];
+        self.pickerWindow.hidden = NO;
+    }
+    [self.pickerWindow makeKeyAndVisible];
+    [self.pickerWindow.rootViewController presentViewController:self.picker
+                                                      animated:YES
+                                                    completion:nil];
 }
 
 - (void)documentPicker:(UIDocumentPickerViewController *)controller
 didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    [self.picker dismissViewControllerAnimated:YES completion:^{
+        self.pickerWindow.hidden = YES;
+    }];
     self.picker = nil;
     NSURL *url = urls.firstObject;
     if (url != nil) {
@@ -500,7 +526,58 @@ didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
 }
 
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
+    [self.picker dismissViewControllerAnimated:YES completion:^{
+        self.pickerWindow.hidden = YES;
+    }];
     self.picker = nil;
+}
+
+- (void)importInbox {
+    if (self.importing) {
+        return;
+    }
+    NSArray<NSURL *> *pending = [DSTMPackImporter pendingInboxPacks];
+    if (pending.count == 0) {
+        return;
+    }
+    self.importing = YES;
+    self.panel.expanded = YES;
+    [self.panel applyLayout];
+    self.panel.importButton.enabled = NO;
+    self.panel.progressView.hidden = NO;
+    self.panel.progressView.progress = 0.0f;
+    self.panel.detailLabel.text = @"发现待导入数据包...";
+    __weak typeof(self) weakSelf = self;
+    [DSTMPackImporter importPendingInboxPacks:^(DSTMPackImportStats *stats) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf applyProgress:stats];
+        });
+    }
+        completion:^(NSUInteger imported, NSUInteger failed) {
+        [weakSelf inboxImportFinished:imported failed:failed];
+    }];
+}
+
+- (void)inboxImportFinished:(NSUInteger)imported failed:(NSUInteger)failed {
+    self.importing = NO;
+    self.panel.importButton.enabled = YES;
+    self.panel.progressView.hidden = YES;
+    if (imported > 0) {
+        self.panel.detailLabel.text = [NSString stringWithFormat:
+            @"自动导入 %lu 个数据包", (unsigned long)imported];
+        DSTMShowOverlay([NSString stringWithFormat:
+            @"自动导入 %lu 个数据包 · 请重启游戏生效",
+            (unsigned long)imported]);
+        DSTMLauncherVersion *version = [DSTMLauncherVersion readFromDirectory:
+            [DSTMLauncher stateDirectory]];
+        if (version != nil && version.pcVersion.length > 0) {
+            self.panel.titleLabel.text = [NSString stringWithFormat:
+                @"DSTMLite · PC 构建 %@", version.pcVersion];
+        }
+    } else if (failed > 0) {
+        self.panel.detailLabel.text = @"自动导入失败";
+        DSTMShowOverlay(@"自动导入失败：文件校验未通过");
+    }
 }
 
 - (void)startImport:(NSURL *)url {
@@ -617,6 +694,7 @@ didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     DSTMPanelController *ui = [DSTMPanelController sharedController];
     [ui refreshWithVersion:version rooms:rooms.count];
     [ui mountInKeyWindow];
+    [ui importInbox];
 }
 
 @end

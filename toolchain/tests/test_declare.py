@@ -33,6 +33,8 @@ def test_declare_adds_uti_and_document_type(tmp_path):
     assert plist["CFBundleDocumentTypes"][0]["LSItemContentTypes"] == [
         declare.PACK_UTI
     ]
+    assert plist["UIFileSharingEnabled"] is True
+    assert plist["LSSupportsOpeningDocumentsInPlace"] is True
 
 
 def test_declare_is_idempotent(tmp_path):
@@ -43,6 +45,8 @@ def test_declare_is_idempotent(tmp_path):
 
     assert result["uti_added"] is False
     assert result["document_type_added"] is False
+    assert result["file_sharing_added"] is False
+    assert result["open_in_place_added"] is False
 
 
 def test_declare_requires_info_plist(tmp_path):

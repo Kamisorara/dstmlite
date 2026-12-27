@@ -29,6 +29,21 @@ typedef void (^DSTMPackImportCompletionBlock)(NSString * _Nullable summary,
 /// Directory that ChangMods redirects relative data/ requests into.
 + (NSURL *)packDataRoot;
 
+/// Documents/dstpack inbox that is visible in Files and Finder.
++ (NSURL *)inboxDirectory;
+
+/// Inbox files with a dstpack/zip extension and no "done" marker.
++ (NSArray<NSURL *> *)pendingInboxPacks;
+
+/*
+ * Import every pending pack found in the inbox on a background queue.
+ * Completed files are renamed with a "done" extension; completion runs on
+ * the main queue with success and failure counts.
+ */
++ (void)importPendingInboxPacks:(nullable DSTMPackProgressBlock)progress
+                    completion:(void (^)(NSUInteger imported,
+                                         NSUInteger failed))completion;
+
 /// Import a pack on a background queue; completion runs on the main queue.
 + (void)importPackAtURL:(NSURL *)url
                progress:(nullable DSTMPackProgressBlock)progress
