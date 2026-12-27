@@ -156,6 +156,28 @@ def test_pack_excludes_platform_bound_bundles(tmp_path):
     assert "databundles/shaders.zip" not in names
 
 
+def test_pack_excludes_mobile_stubs_and_backups(tmp_path):
+    """PC stubs would shadow the engine bundle; backups are tooling leftovers."""
+
+    root = make_tree(
+        tmp_path,
+        {
+            "databundles/klump.zip": b"stub",
+            "databundles/hashes.txt": b"hashes",
+            "databundles/scripts.zip.dstbak": b"backup",
+            "anim/old.zip.bak": b"backup",
+            "scripts_readme.txt": b"readme",
+            "unsafedata_readme.txt": b"readme",
+            "anim/a.zip": b"a",
+        },
+    )
+    out = tmp_path / "p.dstpack"
+    info = dstpack.pack(root, out, build="1")
+
+    names = {e.path for e in info.entries}
+    assert names == {"anim/a.zip"}
+
+
 def test_read_build_number(tmp_path):
     root = tmp_path / "data"
     root.mkdir()

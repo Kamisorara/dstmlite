@@ -20,16 +20,19 @@ make prepare IPA=/path/to/YourCopy.ipa
 # 2. 剥离官方移动版松散媒体，保留 databundles 与启动 splash
 make thin
 
-# 3. 编译两个 dylib（arm64, iOS 15+）
+# 3. 在 Info.plist 注册 .dstpack 文档类型，保证文件选择器能列出资源包
+make declare
+
+# 4. 编译两个 dylib（arm64, iOS 15+）
 make dylibs
 
-# 4. 运行宿主路径策略测试
+# 5. 运行宿主路径策略测试
 make test
 
-# 5. 拷入 .app 并注入两条 LC_LOAD_DYLIB
+# 6. 拷入 .app 并注入两条 LC_LOAD_DYLIB
 make inject
 
-# 6. 重签（注入会让原签名失效）
+# 7. 重签（注入会让原签名失效）
 make sign IDENTITY="Apple Development: Your Name (TEAMID)"
 ```
 

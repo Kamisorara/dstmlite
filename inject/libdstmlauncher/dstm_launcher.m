@@ -509,9 +509,13 @@ didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     }
     self.importing = YES;
     self.panel.importButton.enabled = NO;
+    self.panel.expanded = YES;
+    [self.panel applyLayout];
     self.panel.progressView.hidden = NO;
     self.panel.progressView.progress = 0.0f;
     self.panel.detailLabel.text = @"准备导入...";
+    DSTMShowOverlay([NSString stringWithFormat:@"开始导入 %@",
+        url.lastPathComponent]);
     __weak typeof(self) weakSelf = self;
     [DSTMPackImporter importPackAtURL:url
         progress:^(DSTMPackImportStats *stats) {
@@ -543,7 +547,8 @@ didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
         return;
     }
     self.panel.detailLabel.text = summary;
-    DSTMShowOverlay(summary);
+    DSTMShowOverlay([NSString stringWithFormat:@"%@ · 请重启游戏生效",
+        summary]);
     DSTMLauncherVersion *version = [DSTMLauncherVersion readFromDirectory:
         [DSTMLauncher stateDirectory]];
     if (version != nil && version.pcVersion.length > 0) {

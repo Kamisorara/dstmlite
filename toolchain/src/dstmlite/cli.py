@@ -10,6 +10,7 @@ import sys
 from . import (
     __version__,
     account,
+    declare,
     dstpack,
     engine,
     macho,
@@ -280,6 +281,10 @@ def cmd_account(args: argparse.Namespace) -> int:
 
 
 def cmd_engine(args: argparse.Namespace) -> int:
+    if args.action == "declare-dstpack":
+        _print(declare.declare_dstpack(args.path))
+        return 0
+
     if args.action == "thin":
         result = thin.thin_app(args.path, dry_run=args.dry_run)
         _print(thin.payload(result))
@@ -393,7 +398,10 @@ def build_parser() -> argparse.ArgumentParser:
     a.set_defaults(func=cmd_account)
 
     e = sub.add_parser("engine", help="show or verify a pinned engine baseline")
-    e.add_argument("action", choices=["show", "verify", "verify-ipa", "thin"])
+    e.add_argument(
+        "action",
+        choices=["show", "verify", "verify-ipa", "thin", "declare-dstpack"],
+    )
     e.add_argument("path", nargs="?")
     e.add_argument("--dry-run", action="store_true")
     e.add_argument(

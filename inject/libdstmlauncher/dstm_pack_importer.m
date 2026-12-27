@@ -30,35 +30,6 @@ static NSString *HexDigest(const unsigned char digest[CC_SHA256_DIGEST_LENGTH]) 
     return hex;
 }
 
-static NSString *Sha256OfFile(NSString *path, NSError **error) {
-    FILE *fp = fopen(path.fileSystemRepresentation, "rb");
-    CC_SHA256_CTX ctx;
-    unsigned char buffer[65536];
-    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
-    size_t got;
-
-    if (fp == NULL) {
-        if (error != nil) {
-            *error = PackError(2, @"无法打开资源包文件");
-        }
-        return nil;
-    }
-    CC_SHA256_Init(&ctx);
-    while ((got = fread(buffer, 1, sizeof(buffer), fp)) > 0) {
-        CC_SHA256_Update(&ctx, buffer, got);
-    }
-    if (ferror(fp) != 0) {
-        fclose(fp);
-        if (error != nil) {
-            *error = PackError(2, @"读取资源包文件失败");
-        }
-        return nil;
-    }
-    CC_SHA256_Final(digest, &ctx);
-    fclose(fp);
-    return HexDigest(digest);
-}
-
 #pragma mark - State file helpers
 
 static NSString *QuoteLua(NSString *value) {
@@ -129,6 +100,7 @@ static void WriteVersionState(NSString *stateDir,
 @property(nonatomic, assign) NSUInteger filesTotal;
 @property(nonatomic, assign) unsigned long long bytesDone;
 @property(nonatomic, assign) unsigned long long bytesTotal;
+@property(nonatomic, copy) NSString *phase;
 - (void)addBytes:(unsigned long long)bytes;
 @end
 
@@ -142,6 +114,10 @@ static void WriteVersionState(NSString *stateDir,
     double fraction = _bytesTotal > 0
         ? (double)_bytesDone / (double)_bytesTotal
         : 0.0;
+    if ([_phase isEqualToString:@"hash"]) {
+        return [NSString stringWithFormat:@"校验中（%.0f%%）",
+            fraction * 100.0];
+    }
     return [NSString stringWithFormat:@"解包中 %lu / %lu（%.0f%%）",
         (unsigned long)_filesDone, (unsigned long)_filesTotal,
         fraction * 100.0];
@@ -159,6 +135,45 @@ static void import_chunk_cb(void *ctx, const void *bytes, size_t len) {
 
     CC_SHA256_Update(&c->sha, bytes, len);
     [c->stats addBytes:(unsigned long long)len];
+}
+
+static NSString *Sha256OfFile(NSString *path,
+                              DSTMPackImportStats *stats,
+                              NSError **error) {
+    FILE *fp = fopen(path.fileSystemRepresentation, "rb");
+    CC_SHA256_CTX ctx;
+    unsigned char buffer[65536];
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    size_t got;
+
+    if (fp == NULL) {
+        if (error != nil) {
+            *error = PackError(2, @"无法打开资源包文件");
+        }
+        return nil;
+    }
+    if (fseeko(fp, 0, SEEK_END) == 0) {
+        off_t size = ftello(fp);
+        if (size > 0) {
+            [stats setBytesTotal:(unsigned long long)size];
+        }
+        fseeko(fp, 0, SEEK_SET);
+    }
+    CC_SHA256_Init(&ctx);
+    while ((got = fread(buffer, 1, sizeof(buffer), fp)) > 0) {
+        CC_SHA256_Update(&ctx, buffer, got);
+        [stats addBytes:(unsigned long long)got];
+    }
+    if (ferror(fp) != 0) {
+        fclose(fp);
+        if (error != nil) {
+            *error = PackError(2, @"读取资源包文件失败");
+        }
+        return nil;
+    }
+    CC_SHA256_Final(digest, &ctx);
+    fclose(fp);
+    return HexDigest(digest);
 }
 
 #pragma mark - Entry helpers
@@ -262,7 +277,10 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
     NSString *summary = nil;
     BOOL scoped = [url startAccessingSecurityScopedResource];
 
-    packSha = Sha256OfFile(packPath, &error);
+    stats.phase = @"hash";
+    packSha = Sha256OfFile(packPath, stats, &error);
+    stats.phase = @"extract";
+    stats.bytesDone = 0;
     if (packSha == nil) {
         goto finish;
     }

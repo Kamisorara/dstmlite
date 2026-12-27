@@ -30,6 +30,17 @@ PLATFORM_FILES = (
     "databundles/scripts.zip",
     "databundles/shaders.zip",
 )
+#
+# PC-tree stubs and tooling leftovers. The mobile engine reads klump.zip and
+# hashes.txt from its own bundle, so a PC stub in the sandbox would shadow it;
+# *.dstbak files are DSTM-PC launcher backups, not game content.
+STUB_FILES = (
+    "databundles/klump.zip",
+    "databundles/hashes.txt",
+    "scripts_readme.txt",
+    "unsafedata_readme.txt",
+)
+BACKUP_SUFFIXES = (".dstbak", ".bak")
 
 
 class PackError(Exception):
@@ -173,7 +184,8 @@ def pack(
     *,
     build: str = "0",
     exclude_dirs: tuple[str, ...] = ("haptics", "unsafedata"),
-    exclude_files: tuple[str, ...] = PLATFORM_FILES,
+    exclude_files: tuple[str, ...] = PLATFORM_FILES + STUB_FILES,
+    exclude_backup_suffixes: tuple[str, ...] = BACKUP_SUFFIXES,
 ) -> PackInfo:
     """Build a pack from a DST ``data`` directory, appending a manifest."""
 
@@ -189,7 +201,10 @@ def pack(
         dirnames[:] = sorted(d for d in dirnames if d not in exclude_dirs)
         for name in sorted(filenames):
             fp = Path(dirpath) / name
-            if fp.relative_to(root).as_posix() in exclude_files:
+            relative = fp.relative_to(root).as_posix()
+            if relative in exclude_files:
+                continue
+            if name.endswith(exclude_backup_suffixes):
                 continue
             files.append(fp)
 
