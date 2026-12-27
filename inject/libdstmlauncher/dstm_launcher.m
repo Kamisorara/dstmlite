@@ -287,14 +287,14 @@ static void DSTMShowOverlay(NSString *message) {
         self.layer.cornerRadius = 10.0;
         self.autoresizingMask = UIViewAutoresizingFlexibleWidth;
 
-        _titleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+        _titleLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 0, 0)];
         _titleLabel.textColor = [UIColor whiteColor];
         _titleLabel.font = [UIFont systemFontOfSize:13.0];
         _titleLabel.numberOfLines = 1;
         _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
         [self addSubview:_titleLabel];
 
-        _detailLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+        _detailLabel = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 0, 0)];
         _detailLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.75];
         _detailLabel.font = [UIFont systemFontOfSize:12.0];
         _detailLabel.numberOfLines = 2;
