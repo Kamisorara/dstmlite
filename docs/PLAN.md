@@ -12,6 +12,43 @@
 
 ## 0. 目标与边界
 
+## 0.0 当前进度
+
+截至 2026-12-27，工具链与 iOS 源码骨架已经覆盖：
+
+| 能力 | 状态 | 说明 |
+|---|---|---|
+| 引擎基线校验 | 已实现 | `engine.py` 固定 2.3.1 解密基线；注入前只读校验 IPA |
+| `.dstpack` | 已实现 | 打包、清单校验、CRC 回退、解包和只读检查 |
+| PC 模组导入 | 已实现 | `modinfo.lua` 解析、依赖提示和 `modsettings.lua` 生成 |
+| 房间状态 | 已实现 | 房间登记与自动进房 Lua |
+| 隧道配置 | 已实现 | EasyTier listeners 和 UDP 端口白名单生成 |
+| Steam OpenID | 已实现 | 只验证 SteamID64，不保存密码或会话 |
+| Klei 入口 | 已实现 | 只指向官方登录/奖励页 |
+| iOS App UI | 骨架可用 | 数据包导入、账号、房间页面已接入口 |
+| 自研路径 dylib | 骨架可用 | 模组强制重定向；PC 媒体存在才覆盖，缺失回退 IPA |
+| 自研启动器 dylib | 骨架可用 | 读取版本/房间状态并生成自动进房文件 |
+| 2.3.3 逆向结论 | 已记录 | 与完整砸壳基线完成 1,664 字节结构差异归因 |
+
+尚未完成的关键项见“0.0.1 下一步”。
+
+### 0.0.1 下一步
+
+按依赖顺序推进：
+
+1. 把官方 2.3.3 砸壳基线加入 `engine.py` 可选基线表，注入目标从 2.3.1
+   过渡到 2.3.3；
+2. 在 macOS/CI 上编译自研 `changmods` 和 `libdstmlauncher`，验证
+   `LC_LOAD_DYLIB` 注入、重签和运行时路径覆盖；
+3. 给 App 增加 App Group / 共享容器状态写盘，使独立 App 与注入运行时能
+   交换资源、模组和房间状态；
+4. 增加 PC 模组来源适配：优先处理用户导入 ZIP，再评估公开 Workshop 元数据；
+   不实现非授权下载或私有会话抓取；
+5. 用 2.3.3 基线做一次注入后的静态产物验证；真机账号、资源和联机验证
+   需要用户提供设备并单独执行；
+6. 在工程修正确认前，不直接复制 DSTM 的机器码补丁；只从行为规格实现
+   自有 hook 或状态层。
+
 ### 0.1 目标
 
 产出一套"自带 IPA"的启动器实现，覆盖 DSTM 的四个核心能力：
@@ -24,6 +61,8 @@
 | 房间选择与自动进房状态 | `room.py` |
 | EasyTier 隧道配置 | `tunnel.py` |
 | PC 构建版本状态 | `version.py` |
+| Steam 身份 / Klei 入口 | `account.py` |
+| 固定引擎基线校验 | `engine.py` |
 | 引擎内路径重定向 | `inject/changmods` |
 | 运行时启动器 | `inject/libdstmlauncher` |
 | 系统分享导入 | `inject/DSTModImport` |
@@ -191,11 +230,13 @@ udp_whitelist = ["10998-11005"]
 
 ```text
 macho  inspect | inject
+engine show | verify | verify-ipa
 pack   inspect | pack | unpack | verify
 mod    import | list | settings | check
 room   add | list | autojoin
 tunnel config
 version show | set
+account steam-url | steam-verify | steam-profile | steam-inventory | klei-url | state
 ```
 
 ---
@@ -251,6 +292,21 @@ version show | set
 
 **不做的事**：不在本机尝试安装到设备、不模拟 Klei 服务端、不测试真实联机。
 
+账号边界：Steam OpenID 不接触密码，只按官方协议验证 SteamID64；Steam 库存
+适配器只读取公开可见库存；Klei 皮肤不通过第三方伪造会话获取，而是保留官方
+`accounts.klei.com/login/auto` 入口并让官方引擎完成同步。相关公开依据：
+
+- Steamworks 用户验证与所有权：
+  <https://partner.steamgames.com/doc/features/auth>
+- Steamworks Web API 概览：
+  <https://partner.steamgames.com/doc/webapi_overview>
+- Steam Web API / OpenID 入口：
+  <https://steamcommunity.com/dev>
+- Steamworks ISteamUser 接口：
+  <https://partner.steamgames.com/doc/webapi/ISteamUser>
+
+Klei 没有公开、稳定的玩家皮肤 API；不要猜测或转用未签名的私有客户端接口。
+
 ---
 
 ## 6. 已知风险
@@ -269,7 +325,7 @@ version show | set
 ## 7. 不在本项目范围内
 
 - 重新实现 DST 网络协议（由引擎本身负责，不改）
-- Klei / Steam 账号登录与票据签发
+- Steam / Klei 账号密码登录、私有会话抓取与票据签发
 - 资源贴图转码管线（KTEX 重编码）需要的专用工具链
 - 破解、绕过或规避任何正版校验
 - 分发任何 Klei / Playdigious / 第三方作者的原始二进制

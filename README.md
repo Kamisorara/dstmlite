@@ -3,11 +3,16 @@
 《饥荒联机版》iOS 启动器。参考第三方 DSTM 启动器的行为，从零实现的洁净室版本。
 
 核心能力是**手动导入数据包**：把 `.dstpack` 拖进 App，校验完整性，解包到本地，
-再配合模组和房间状态一起使用。
+再配合账号状态、模组和房间状态一起使用。
 
 ```text
 导入 .dstpack  ->  校验 SHA-256  ->  解包  ->  模组 / 房间就绪
+Steam OpenID   ->  本地验证 SteamID64  ->  账号状态就绪
 ```
+
+注入基线固定为官方 2.3.1 解密引擎。工具只记录主程序大小、SHA-256、版本
+和 Bundle ID；二进制仍由使用者提供，仓库不包含也不分发。`inject prepare`
+会先执行 `dstmlite engine verify-ipa`，引擎不一致就停止。
 
 ## 目录
 
@@ -40,6 +45,7 @@ Steam 安装目录 / data
 dstmlite.app
   ├─ 导入 .dstpack
   ├─ 校验 / 解包
+  ├─ Steam / Klei 账号状态
   ├─ 模组管理
   └─ 房间管理
 ```
@@ -86,6 +92,24 @@ pip install -e .
 dstmlite --help
 ```
 
+账号命令：
+
+```bash
+# 构建 Steam OpenID 登录链接，回调必须带 state
+dstmlite account steam-url "https://launcher.example/callback?state=x"
+
+# 校验回调并保存非敏感 SteamID64
+dstmlite account steam-verify "https://launcher.example/callback?state=x&openid..." \
+  --allowed-return-to "https://launcher.example/callback?state=x" \
+  --state-dir .
+
+# 只读取公开 Steam 社区库存；私有库存会明确返回 403
+dstmlite account steam-inventory 76561198000000001
+
+# 打开官方 Klei 账号登录入口；皮肤奖励仍由游戏引擎同步
+dstmlite account klei-url
+```
+
 ## GitHub Actions
 
 每次推送会在云端构建三样东西：
@@ -109,6 +133,15 @@ iOS 构建跑在 arm64 macOS runner 上，用真实 Xcode 工具链验证源码�
 
 **不做凭据与 DRM。** 没有实现、也不会实现 Steam / Klei 票据签发、会话伪造
 或校验绕过。
+
+**不修改授权判定。** 固定 2.3.1 是为了稳定互操作分析和注入目标。后续如果
+确认必须加入引擎 hook，也只允许覆盖路径映射、版本状态、房间状态、资源选择
+和联机兼容层；不实现购买/受限内容判定、DRM、票据或登录绕过。
+
+账号模块只做三件事：Steam OpenID 只验证 SteamID64；Steam 社区库存只读取公开
+可见数据；Klei 登录入口只指向官方网页。本仓库不保存 Steam 密码、Cookie、
+Klei session 或任何票据。Klei 皮肤和游戏内库存由官方 iOS 引擎自己的
+账号 / InventoryHandshaking 流程同步，启动器不伪造客户端会话。
 
 **平台条款风险。** 修改客户端、第三方分发可能违反 Klei、Playdigious、Steam
 或苹果的相关条款，使用者自行承担。
