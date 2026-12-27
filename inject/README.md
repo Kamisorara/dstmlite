@@ -17,16 +17,19 @@
 # 1. 准备工作副本（不修改原始 IPA；默认校验 2.3.3）
 make prepare IPA=/path/to/YourCopy.ipa
 
-# 2. 编译两个 dylib（arm64, iOS 15+）
+# 2. 剥离官方移动版松散媒体，保留 databundles 与启动 splash
+make thin
+
+# 3. 编译两个 dylib（arm64, iOS 15+）
 make dylibs
 
-# 3. 运行宿主路径策略测试
+# 4. 运行宿主路径策略测试
 make test
 
-# 4. 拷入 .app 并注入两条 LC_LOAD_DYLIB
+# 5. 拷入 .app 并注入两条 LC_LOAD_DYLIB
 make inject
 
-# 5. 重签（注入会让原签名失效）
+# 6. 重签（注入会让原签名失效）
 make sign IDENTITY="Apple Development: Your Name (TEAMID)"
 ```
 
@@ -35,6 +38,14 @@ make sign IDENTITY="Apple Development: Your Name (TEAMID)"
 ```bash
 make all IPA=/path/to/YourCopy.ipa IDENTITY="Apple Development: Your Name (TEAMID)"
 ```
+
+## 精简主包
+
+`make thin` 等价于 `dstmlite engine thin Payload/dontstarvetogether.app`。
+它只处理 `data/` 目录：`databundles/`（移动端聚合包，含 iOS 引擎自己的
+`scripts.zip`、`shaders.zip`）和 `splash_screen_mobile.tex` 保留，其余
+松散媒体目录与文件全部删除。PC 内容运行时由导入的 `.dstpack` 提供，
+`ChangMods` 按文件存在与否决定是否重定向，因此底座必须保留这些平台文件。
 
 ## 关键约束
 

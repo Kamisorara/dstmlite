@@ -16,6 +16,7 @@ from . import (
     mods,
     room,
     tunnel,
+    thin,
     version,
     workshop,
 )
@@ -279,6 +280,11 @@ def cmd_account(args: argparse.Namespace) -> int:
 
 
 def cmd_engine(args: argparse.Namespace) -> int:
+    if args.action == "thin":
+        result = thin.thin_app(args.path, dry_run=args.dry_run)
+        _print(thin.payload(result))
+        return 0
+
     baseline = engine.baseline_for_version(args.baseline)
     if args.action == "show":
         _print(engine.baseline_payload(baseline))
@@ -387,8 +393,9 @@ def build_parser() -> argparse.ArgumentParser:
     a.set_defaults(func=cmd_account)
 
     e = sub.add_parser("engine", help="show or verify a pinned engine baseline")
-    e.add_argument("action", choices=["show", "verify", "verify-ipa"])
+    e.add_argument("action", choices=["show", "verify", "verify-ipa", "thin"])
     e.add_argument("path", nargs="?")
+    e.add_argument("--dry-run", action="store_true")
     e.add_argument(
         "--baseline",
         choices=sorted(engine.ENGINE_BASELINES),

@@ -59,13 +59,17 @@ dstmlite.app
 ```text
 你的 IPA
   -> inject/ 编译 dylib
+  -> dstmlite engine thin 剥离官方移动版媒体
   -> 注入 LC_LOAD_DYLIB
   -> 重签
   -> 得到和参考包同形态的启动器
 ```
 
-这条路和参考 IPA 完全一致，启动器直接运行在游戏进程里，能读写游戏的
-`Documents/DoNotStarveTogether`。代价是必须自己提供 IPA 和签名证书。
+这条路和参考 IPA 同形态：主包是 DSTM 式的精简底座，只保留引擎和
+`data/databundles`（iOS 引擎自己的 scripts/shaders 等平台文件）与启动
+splash，官方移动版的松散媒体全部剔除，游戏内容改由启动器里导入的
+`.dstpack` 提供。`ChangMods` 对 `data/` 请求逐文件重定向：沙盒里有的用
+PC 资源，没有的回落到内置 databundles。代价是必须自己提供 IPA 和签名证书。
 
 游戏内顶部会出现 DSTMLite 面板，展开后点击"导入资源包"即可选择
 `.dstpack` 或 `.zip` 文件。启动器会校验 ZIP CRC 与 manifest SHA-256，

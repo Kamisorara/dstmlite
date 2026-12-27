@@ -5,6 +5,7 @@
 #
 # Usage:
 #   make prepare IPA=/path/to/YourCopy.ipa
+#   make thin
 #   make dylibs
 #   make inject
 #   make sign IDENTITY="Apple Development: Name (TEAMID)"
@@ -27,9 +28,9 @@ LAUNCHER_SRCS := libdstmlauncher/dstm_launcher.m \
                  libdstmlauncher/dstm_zip.c
 
 .DEFAULT_GOAL := all
-.PHONY: all prepare dylibs inject sign test clean
+.PHONY: all prepare thin dylibs inject sign test clean
 
-all: prepare dylibs inject sign
+all: prepare thin dylibs inject sign
 
 prepare:
 	@test -n "$(IPA)" || { echo "set IPA=/path/to/YourCopy.ipa"; exit 1; }
@@ -39,6 +40,11 @@ prepare:
 	unzip -q "$(IPA)" -d "$(WORK)"
 	@test -d "$(APP)" || { echo "no .app found in IPA"; exit 1; }
 	@echo "prepared $(APP)"
+
+thin:
+	@test -d "$(APP)" || { echo "run 'make prepare IPA=...' first"; exit 1; }
+	dstmlite engine thin "$(APP)"
+	@echo "thinned $(APP)/data to platform-owned files"
 
 $(LAUNCHER): $(LAUNCHER_SRCS) libdstmlauncher/dstm_launcher.h \
              libdstmlauncher/dstm_pack_importer.h libdstmlauncher/dstm_zip.h
