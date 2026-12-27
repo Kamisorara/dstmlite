@@ -33,7 +33,9 @@ static NSString *const kAutoJoinFile = @"dstm_auto_join.lua";
     _statusLabel.textColor = [UIColor secondaryLabelColor];
     _statusLabel.numberOfLines = 0;
 
-    _tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
+    _tableView = [[UITableView alloc]
+        initWithFrame:CGRectMake(0, 0, 0, 0)
+        style:UITableViewStyleInsetGrouped];
     _tableView.translatesAutoresizingMaskIntoConstraints = NO;
     _tableView.dataSource = self;
     _tableView.delegate = self;

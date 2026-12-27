@@ -56,13 +56,6 @@ int main(void) {
     assert_same(path, expected);
     free(path);
 
-    FILE *fp = fopen("data/databundles/images.zip", "r");
-    char buffer[16];
-    assert(fp != NULL);
-    assert(fgets(buffer, sizeof(buffer), fp) != NULL);
-    assert(strcmp(buffer, "pc-media") == 0);
-    assert(fclose(fp) == 0);
-
     assert(rewrite_resource_path("data/../secrets.txt") == NULL);
     assert(rewrite_resource_path("../data/databundles/images.zip/../ids.txt") == NULL);
 

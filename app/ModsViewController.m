@@ -41,7 +41,7 @@
                       action:@selector(showImportPicker)
             forControlEvents:UIControlEventTouchUpInside];
 
-    _tableView = [[UITableView alloc] initWithFrame:CGRectZero
+    _tableView = [[UITableView alloc] initWithFrame:CGRectMake(0, 0, 0, 0)
                                               style:UITableViewStyleInsetGrouped];
     _tableView.translatesAutoresizingMaskIntoConstraints = NO;
     _tableView.dataSource = self;
