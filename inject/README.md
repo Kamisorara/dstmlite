@@ -19,7 +19,7 @@ make prepare IPA=/path/to/YourCopy.ipa
 # 2. 编译两个 dylib（arm64, iOS 15+）
 make dylibs
 
-# 3. 拷入 .app 并注入 LC_LOAD_DYLIB
+# 3. 拷入 .app 并注入两条 LC_LOAD_DYLIB
 make inject
 
 # 4. 重签（注入会让原签名失效）
@@ -34,21 +34,40 @@ make all IPA=/path/to/YourCopy.ipa IDENTITY="Apple Development: Your Name (TEAMI
 
 ## 关键约束
 
+### 固定 2.3.1 引擎基线
+
+`make prepare` 会先运行 `dstmlite engine verify-ipa`。它只读 IPA 内的
+`Info.plist` 和主程序，校验版本、构建号、Bundle ID、大小和 SHA-256。当前
+基线是官方 2.3.1 解密引擎。不同引擎构建会被拒绝；不要手动跳过这个检查。
+
+这里固定基线是为了稳定互操作层。不得为实现购买、DRM 或账号校验绕过而
+修改引擎。
+
 ### 注入会让签名失效
 
-`dstmlite macho inject` 只改 load command 区，不碰代码段，但 Apple 的代码签名覆盖
-整个 `__TEXT` 段，所以注入后必须重签。顺序不能反。
+`dstmlite macho inject` 只改 load command 区，不碰代码段。Apple 的代码签名覆盖
+整个 `__TEXT` 段，所以注入 `libdstmlauncher` 和 `ChangMods` 后必须重签。
+顺序不能反。
 
 ### 无填充时注入会失败
 
 注入需要 load command 区之后有足够的零填充。实测原 IPA 主程序有 6240 字节填充，
-足够放一条 64 字节的 `LC_LOAD_DYLIB`。若换到别的构建上填充不足，工具会抛
+足够放两条 64 字节左右的 `LC_LOAD_DYLIB`。若换到别的构建上填充不足，工具会抛
 `NoPaddingError` 而不是静默降级，此时需要整体后移 `__TEXT` 段，v1 不做。
 
 ### 路径重定向依赖 interpose 段
 
 `changmods.c` 用 `__DATA,__interpose` 让 dyld 替换全进程的 libc 文件函数。这要求
 dylib 必须被真正加载进进程，也就是必须先完成 `macho inject`。
+
+重定向策略是分层的：
+
+1. `mods`、`scripts/mods` 和 `../mods` 强制映射到
+   `<HOME>/Documents/DoNotStarveTogether/mods`；
+2. `data/...` 先检查 `<HOME>/Documents/data` 里是否存在同名文件，存在才覆盖；
+3. 沙盒资源包缺失时回退到 IPA 自带媒体，`scripts` 和 `shaders` 不由外部包替换。
+
+这样 PC 资源包可以按构建增量覆盖，同时不会把 iOS 引擎专属内容一起换掉。
 
 ### Share Extension 需要共享容器
 

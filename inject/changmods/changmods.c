@@ -1,10 +1,10 @@
 /*
- * changmods.c - redirect DST mod paths into the iOS sandbox.
+ * changmods.c - redirect DST mods and media into the iOS sandbox.
  *
- * The engine opens mods through hard-coded relative paths such as
- * "scripts/mods" and "../mods". On iOS those resolve inside the app bundle,
- * which is read-only. This dylib interposes the POSIX file entry points and
- * rewrites mod-related paths to <HOME>/Documents/DoNotStarveTogether/mods.
+ * Mod paths resolve inside the read-only app bundle, while a PC-derived media
+ * pack is unpacked to Documents/data. Media lookup is additive: only rewrite
+ * a data path when the sandbox contains a matching file, so engine-owned
+ * scripts and shaders stay with the bundled iOS engine.
  *
  * Interposing happens through the __DATA,__interpose section, which dyld
  * applies to every image in the process. No engine binary patching is needed.
@@ -27,10 +27,13 @@
 #include <unistd.h>
 
 #define MODS_SUBPATH "/Documents/DoNotStarveTogether/mods"
+#define DATA_SUBPATH "/Documents/data"
 #define MAX_PATH 1024
 
 static char g_mods_root[MAX_PATH];
 static size_t g_mods_root_len;
+static char g_data_root[MAX_PATH];
+static size_t g_data_root_len;
 
 /* ------------------------------------------------------------------ */
 /* path helpers                                                        */
@@ -73,7 +76,30 @@ static bool is_mod_path(const char *path) {
     return false;
 }
 
-/* Return the suffix after the matched mod prefix, or NULL. */
+/*
+ * Return true for relative media requests. Absolute engine paths are left
+ * untouched so launcher redirection cannot rewrite files outside its sandbox.
+ */
+static bool is_resource_path(const char *path) {
+    if (path == NULL || g_data_root_len == 0) {
+        return false;
+    }
+    if (strcmp(path, "data") == 0) {
+        return true;
+    }
+    if (strncmp(path, "data/", 5) == 0) {
+        return true;
+    }
+    if (strncmp(path, "./data/", 7) == 0) {
+        return true;
+    }
+    if (strncmp(path, "../data/", 8) == 0) {
+        return true;
+    }
+    return false;
+}
+
+/* Return the suffix after the matched prefix, or NULL. */
 static const char *mod_suffix(const char *path) {
     if (strncmp(path, "scripts/mods", 12) == 0) {
         return path + 12;
@@ -90,14 +116,71 @@ static const char *mod_suffix(const char *path) {
     return NULL;
 }
 
+static const char *resource_suffix(const char *path) {
+    if (strcmp(path, "data") == 0) {
+        return "";
+    }
+    if (strncmp(path, "data/", 5) == 0) {
+        return path + 5;
+    }
+    if (strncmp(path, "./data/", 7) == 0) {
+        return path + 7;
+    }
+    if (strncmp(path, "../data/", 8) == 0) {
+        return path + 8;
+    }
+    return NULL;
+}
+
+static bool has_traversal(const char *path) {
+    const char *component = path;
+
+    for (const char *cursor = path; ; cursor++) {
+        if (*cursor != '/' && *cursor != '\0') {
+            continue;
+        }
+        if (cursor - component == 2 && component[0] == '.' &&
+            component[1] == '.') {
+            return true;
+        }
+        if (*cursor == '\0') {
+            break;
+        }
+        component = cursor + 1;
+    }
+    return false;
+}
+
 /*
- * Build the sandbox path for `path`, or return NULL when it is not a mod path.
- * Caller frees the result.
+ * Build a sandbox path without adding a trailing slash for an empty suffix.
  */
-static char *rewrite_path(const char *path) {
-    const char *suffix;
+static char *join_sandbox_path(const char *root, const char *suffix) {
     char *out;
     int n;
+
+    if (*suffix == '\0') {
+        n = snprintf(NULL, 0, "%s", root);
+    } else {
+        n = snprintf(NULL, 0, "%s/%s", root, suffix);
+    }
+    if (n < 0) {
+        return NULL;
+    }
+    out = malloc((size_t)n + 1);
+    if (out == NULL) {
+        return NULL;
+    }
+    if (*suffix == '\0') {
+        snprintf(out, (size_t)n + 1, "%s", root);
+    } else {
+        snprintf(out, (size_t)n + 1, "%s/%s", root, suffix);
+    }
+    return out;
+}
+
+/* Force-enable launcher-controlled mod paths. */
+static char *rewrite_path(const char *path) {
+    const char *suffix;
 
     if (!is_mod_path(path)) {
         return NULL;
@@ -109,17 +192,42 @@ static char *rewrite_path(const char *path) {
     while (*suffix == '/') {
         suffix++;
     }
+    return join_sandbox_path(g_mods_root, suffix);
+}
 
-    n = snprintf(NULL, 0, "%s/%s", g_mods_root, suffix);
-    if (n < 0) {
+/*
+ * Prefer a launcher-installed PC media file, but preserve bundled fallbacks.
+ * The candidate is an absolute sandbox path, so calling access() here cannot
+ * recurse through the relative-path rewrites.
+ */
+static char *rewrite_resource_path(const char *path) {
+    const char *suffix;
+    char *candidate;
+
+    if (!is_resource_path(path)) {
         return NULL;
     }
-    out = malloc((size_t)n + 1);
-    if (out == NULL) {
+    suffix = resource_suffix(path);
+    if (suffix == NULL) {
         return NULL;
     }
-    snprintf(out, (size_t)n + 1, "%s/%s", g_mods_root, suffix);
-    return out;
+    while (*suffix == '/') {
+        suffix++;
+    }
+    if (has_traversal(suffix)) {
+        return NULL;
+    }
+    candidate = join_sandbox_path(g_data_root, suffix);
+    if (candidate != NULL && access(candidate, F_OK) != 0) {
+        free(candidate);
+        return NULL;
+    }
+    return candidate;
+}
+
+static char *rewrite_optional_path(const char *path) {
+    char *redirected = rewrite_resource_path(path);
+    return redirected != NULL ? redirected : rewrite_path(path);
 }
 
 /* Entries the engine should never see, e.g. disabled mods kept on disk. */
@@ -157,7 +265,11 @@ static int my_open(const char *path, int flags, ...) {
         mode = (mode_t)va_arg(ap, int);
         va_end(ap);
     }
-    redirected = rewrite_path(path);
+    if (flags & (O_WRONLY | O_RDWR | O_TRUNC | O_CREAT)) {
+        redirected = rewrite_path(path);
+    } else {
+        redirected = rewrite_optional_path(path);
+    }
     rc = real_open(redirected ? redirected : path, flags, mode);
     free(redirected);
     return rc;
@@ -171,7 +283,11 @@ static FILE *my_fopen(const char *path, const char *mode) {
     if (real_fopen == NULL) {
         real_fopen = dlsym(RTLD_NEXT, "fopen");
     }
-    redirected = rewrite_path(path);
+    if (mode[0] != 'r' || strchr(mode, '+') != NULL) {
+        redirected = rewrite_path(path);
+    } else {
+        redirected = rewrite_optional_path(path);
+    }
     fp = real_fopen(redirected ? redirected : path, mode);
     free(redirected);
     return fp;
@@ -185,7 +301,7 @@ static int my_stat(const char *path, struct stat *st) {
     if (real_stat == NULL) {
         real_stat = dlsym(RTLD_NEXT, "stat");
     }
-    redirected = rewrite_path(path);
+    redirected = rewrite_optional_path(path);
     rc = real_stat(redirected ? redirected : path, st);
     free(redirected);
     return rc;
@@ -199,7 +315,7 @@ static int my_lstat(const char *path, struct stat *st) {
     if (real_lstat == NULL) {
         real_lstat = dlsym(RTLD_NEXT, "lstat");
     }
-    redirected = rewrite_path(path);
+    redirected = rewrite_optional_path(path);
     rc = real_lstat(redirected ? redirected : path, st);
     free(redirected);
     return rc;
@@ -213,7 +329,7 @@ static int my_access(const char *path, int mode) {
     if (real_access == NULL) {
         real_access = dlsym(RTLD_NEXT, "access");
     }
-    redirected = rewrite_path(path);
+    redirected = rewrite_optional_path(path);
     rc = real_access(redirected ? redirected : path, mode);
     free(redirected);
     return rc;
@@ -227,7 +343,7 @@ static DIR *my_opendir(const char *path) {
     if (real_opendir == NULL) {
         real_opendir = dlsym(RTLD_NEXT, "opendir");
     }
-    redirected = rewrite_path(path);
+    redirected = rewrite_optional_path(path);
     dir = real_opendir(redirected ? redirected : path);
     free(redirected);
     return dir;
@@ -287,5 +403,10 @@ static void changmods_init(void) {
     if (n > 0 && (size_t)n < sizeof(g_mods_root)) {
         g_mods_root_len = (size_t)n;
         mkdir_p(g_mods_root);
+    }
+
+    n = snprintf(g_data_root, sizeof(g_data_root), "%s%s", home, DATA_SUBPATH);
+    if (n > 0 && (size_t)n < sizeof(g_data_root)) {
+        g_data_root_len = (size_t)n;
     }
 }

@@ -28,6 +28,7 @@ all: prepare dylibs inject sign
 
 prepare:
 	@test -n "$(IPA)" || { echo "set IPA=/path/to/YourCopy.ipa"; exit 1; }
+	dstmlite engine verify-ipa "$(IPA)"
 	@rm -rf "$(WORK)"
 	@mkdir -p "$(WORK)"
 	unzip -q "$(IPA)" -d "$(WORK)"
@@ -57,7 +58,9 @@ inject: dylibs
 	cp "$(CHANGMODS)" "$(APP)/ChangMods.dylib"
 	dstmlite macho inject "$(APP)/dontstarvetogether" \
 		--dylib @executable_path/libdstmlauncher.dylib
-	@echo "injected launcher dylib"
+	dstmlite macho inject "$(APP)/dontstarvetogether" \
+		--dylib @executable_path/ChangMods.dylib
+	@echo "injected launcher and path redirect dylibs"
 
 sign:
 	@test -d "$(APP)" || { echo "nothing to sign"; exit 1; }
