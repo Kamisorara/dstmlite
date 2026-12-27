@@ -73,6 +73,18 @@ static NSString *const kDSTMDataDirectory = @"data";
     _logView.text = @"";
     _logView.textContainerInset = UIEdgeInsetsMake(8, 8, 8, 8);
 
+    UIBarButtonItem *accountItem = [[UIBarButtonItem alloc] initWithImage:
+        [UIImage systemImageNamed:@"person.crop.circle"]
+                                style:UIBarButtonItemStylePlain
+                               target:self
+                               action:@selector(showAccount)];
+    UIBarButtonItem *roomItem = [[UIBarButtonItem alloc] initWithImage:
+        [UIImage systemImageNamed:@"server.rack"]
+                                style:UIBarButtonItemStylePlain
+                               target:self
+                               action:@selector(showRooms)];
+    self.navigationItem.rightBarButtonItems = @[roomItem, accountItem];
+
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[
         _statusLabel, _detailLabel, _importButton, _progressView, _progressLabel, _logView
     ]];
@@ -91,6 +103,16 @@ static NSString *const kDSTMDataDirectory = @"data";
         [stack.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-20.0],
         [stack.bottomAnchor constraintLessThanOrEqualToAnchor:safe.bottomAnchor constant:-20.0],
     ]];
+}
+
+- (void)showAccount {
+    [self.navigationController pushViewController:[[AccountViewController alloc] init]
+                                         animated:YES];
+}
+
+- (void)showRooms {
+    [self.navigationController pushViewController:[[RoomViewController alloc] init]
+                                         animated:YES];
 }
 
 - (void)appendLog:(NSString *)line {
