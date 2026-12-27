@@ -266,7 +266,8 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
                             dataRoot:dataRoot
                             stateDir:stateDir
                             progress:progress
-                          completion:^(NSString *, NSError *error) {
+                          completion:^(NSString *summary, NSError *error) {
+                            (void)summary;
                 if (error == nil) {
                     imported++;
                     [fm moveItemAtURL:url
