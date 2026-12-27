@@ -1,12 +1,14 @@
 #import "PackViewController.h"
 
+#import "ModsViewController.h"
+
+#import "LauncherPaths.h"
+
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #import "DSTMZipReader.h"
 
 static NSString *const kDSTMPackType = @"com.dstmlite.dstpack";
-static NSString *const kDSTMStateFile = @"pack-state.json";
-static NSString *const kDSTMDataDirectory = @"data";
 
 @interface PackViewController () <UIDocumentPickerDelegate>
 
@@ -83,7 +85,12 @@ static NSString *const kDSTMDataDirectory = @"data";
                                 style:UIBarButtonItemStylePlain
                                target:self
                                action:@selector(showRooms)];
-    self.navigationItem.rightBarButtonItems = @[roomItem, accountItem];
+    UIBarButtonItem *modItem = [[UIBarButtonItem alloc] initWithImage:
+        [UIImage systemImageNamed:@"puzzlepiece.extension"]
+                                style:UIBarButtonItemStylePlain
+                               target:self
+                               action:@selector(showMods)];
+    self.navigationItem.rightBarButtonItems = @[roomItem, modItem, accountItem];
 
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[
         _statusLabel, _detailLabel, _importButton, _progressView, _progressLabel, _logView
@@ -115,6 +122,11 @@ static NSString *const kDSTMDataDirectory = @"data";
                                          animated:YES];
 }
 
+- (void)showMods {
+    [self.navigationController pushViewController:[[ModsViewController alloc] init]
+                                         animated:YES];
+}
+
 - (void)appendLog:(NSString *)line {
     dispatch_async(dispatch_get_main_queue(), ^{
         NSString *stamp = [self timestamp];
@@ -135,19 +147,12 @@ static NSString *const kDSTMDataDirectory = @"data";
     return [formatter stringFromDate:[NSDate date]];
 }
 
-- (NSURL *)documentsDirectory {
-    NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(
-        NSDocumentDirectory, NSUserDomainMask, YES);
-    return [NSURL fileURLWithPath:paths.firstObject ?: NSTemporaryDirectory()];
-}
-
 - (NSURL *)dataDirectory {
-    return [[self documentsDirectory] URLByAppendingPathComponent:kDSTMDataDirectory
-                                                        isDirectory:YES];
+    return LauncherPaths.dataDirectory;
 }
 
 - (NSURL *)stateURL {
-    return [[self documentsDirectory] URLByAppendingPathComponent:kDSTMStateFile];
+    return LauncherPaths.packStateFile;
 }
 
 - (void)refreshStatus {
@@ -185,6 +190,25 @@ static NSString *const kDSTMDataDirectory = @"data";
                                                    options:NSJSONWritingPrettyPrinted
                                                      error:nil];
     [data writeToURL:[self stateURL] atomically:YES];
+
+    NSDictionary *version = @{
+        @"pc_version" : build ?: @"0",
+        @"pack_name" : @"",
+        @"pack_sha256" : @"",
+        @"updated_at" : [[NSDate date] description] ?: @"",
+    };
+    NSData *versionJSON = [NSJSONSerialization dataWithJSONObject:version
+                                                          options:NSJSONWritingPrettyPrinted
+                                                            error:nil];
+    [versionJSON writeToURL:LauncherPaths.versionFile atomically:YES];
+    [[NSString stringWithFormat:@"%@\n", build ?: @"0"]
+        writeToURL:LauncherPaths.versionTextFile
+        atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [[NSString stringWithFormat:
+        @"return {\n    pc_version = \"%@\",\n    pack_name = \"\",\n}\n",
+        build ?: @"0"]
+        writeToURL:LauncherPaths.versionLuaFile
+        atomically:YES encoding:NSUTF8StringEncoding error:nil];
 }
 
 - (void)importTapped {

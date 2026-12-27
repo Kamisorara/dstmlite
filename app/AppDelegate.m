@@ -2,31 +2,23 @@
 
 #import "PackViewController.h"
 
+#import "LauncherPaths.h"
+
 #import "AccountViewController.h"
 
-static NSString *const kAccountDirectory = @"DoNotStarveTogether";
-static NSString *const kAccountFile = @"account.json";
-static NSString *const kAccountLoginFile = @"account-login.json";
 static NSString *const kAccountNotification = @"DSTMAccountDidUpdate";
 static NSString *const kSteamClaimedIDPrefix = @"https://steamcommunity.com/openid/id/";
 
 static NSURL *AccountStateURL(void) {
-    NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(
-        NSDocumentDirectory, NSUserDomainMask, YES);
-    NSString *directory = [paths.firstObject
-        stringByAppendingPathComponent:kAccountDirectory];
-    [[NSFileManager defaultManager] createDirectoryAtPath:directory
+    [[NSFileManager defaultManager] createDirectoryAtPath:LauncherPaths.stateDirectory.path
                               withIntermediateDirectories:YES
                                                attributes:nil
                                                     error:nil];
-    return [NSURL fileURLWithPath:
-        [directory stringByAppendingPathComponent:kAccountFile]];
+    return LauncherPaths.accountFile;
 }
 
 static NSURL *PendingLoginURL(void) {
-    NSURL *stateURL = AccountStateURL();
-    return [[stateURL URLByDeletingLastPathComponent]
-        URLByAppendingPathComponent:kAccountLoginFile];
+    return LauncherPaths.pendingLoginFile;
 }
 
 static NSString *QueryValue(NSURL *url, NSString *name) {

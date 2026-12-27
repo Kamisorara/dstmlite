@@ -1,11 +1,10 @@
 #import "AccountViewController.h"
 
+#import "LauncherPaths.h"
+
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
 
-static NSString *const kAccountDirectory = @"DoNotStarveTogether";
-static NSString *const kAccountFile = @"account.json";
-static NSString *const kAccountLoginFile = @"account-login.json";
 static NSString *const kAccountNotification = @"DSTMAccountDidUpdate";
 static NSString *const kKleiLoginURL = @"https://accounts.klei.com/login/auto";
 
@@ -86,19 +85,15 @@ static NSString *const kKleiLoginURL = @"https://accounts.klei.com/login/auto";
 }
 
 - (NSURL *)accountURL {
-    NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(
-        NSDocumentDirectory, NSUserDomainMask, YES);
-    NSString *directory = [paths.firstObject
-        stringByAppendingPathComponent:kAccountDirectory];
-    [[NSFileManager defaultManager] createDirectoryAtPath:directory
+    [[NSFileManager defaultManager] createDirectoryAtPath:LauncherPaths.stateDirectory.path
                               withIntermediateDirectories:YES
                                                attributes:nil
                                                     error:nil];
-    return [NSURL fileURLWithPath:[directory stringByAppendingPathComponent:kAccountFile]];
+    return LauncherPaths.accountFile;
 }
 
 - (NSURL *)pendingLoginURL {
-    return [[self accountURL] URLByDeletingLastPathComponent];
+    return LauncherPaths.pendingLoginFile;
 }
 
 - (void)refreshState {
@@ -124,8 +119,8 @@ static NSString *const kKleiLoginURL = @"https://accounts.klei.com/login/auto";
 }
 
 - (void)writePendingLoginState:(NSString *)state {
-    NSURL *directory = [self pendingLoginURL];
-    [[NSFileManager defaultManager] createDirectoryAtPath:directory.path
+    NSURL *pendingFile = [self pendingLoginURL];
+    [[NSFileManager defaultManager] createDirectoryAtPath:pendingFile.URLByDeletingLastPathComponent.path
                               withIntermediateDirectories:YES
                                                attributes:nil
                                                     error:nil];
@@ -137,8 +132,7 @@ static NSString *const kKleiLoginURL = @"https://accounts.klei.com/login/auto";
     NSData *data = [NSJSONSerialization dataWithJSONObject:stateObject
                                                    options:NSJSONWritingPrettyPrinted
                                                      error:nil];
-    [data writeToURL:[directory URLByAppendingPathComponent:kAccountLoginFile]
-          atomically:YES];
+    [data writeToURL:pendingFile atomically:YES];
 }
 
 - (void)openSteamLogin {

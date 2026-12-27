@@ -10,9 +10,10 @@
 Steam OpenID   ->  本地验证 SteamID64  ->  账号状态就绪
 ```
 
-注入基线固定为官方 2.3.1 解密引擎。工具只记录主程序大小、SHA-256、版本
-和 Bundle ID；二进制仍由使用者提供，仓库不包含也不分发。`inject prepare`
-会先执行 `dstmlite engine verify-ipa`，引擎不一致就停止。
+注入默认基线为官方 2.3.3 砸壳引擎；旧的 2.3.1 解密基线仍可选。工具只记录
+主程序大小、SHA-256、版本和 Bundle ID；二进制仍由使用者提供，仓库不包含也
+不分发。`inject prepare` 会先执行 `dstmlite engine verify-ipa --baseline 2.3.3`，
+引擎不一致就停止。
 
 ## 目录
 
@@ -76,6 +77,13 @@ make ipa
 ```
 
 产物是未签名的 `dstmlite.ipa`，用 Sideloadly / AltStore 等工具自签后安装。
+签名时必须带上 [launcher.entitlements](app/launcher.entitlements)，否则 iOS
+不会开放 `group.com.dstmlite.shared`，启动器会自动退回自己的沙盒 Documents。
+
+```bash
+codesign --force --sign "Apple Development: ..." \
+  --entitlements app/launcher.entitlements app/build/dstmlite.app
+```
 
 ### 注入组件
 
@@ -108,6 +116,9 @@ dstmlite account steam-inventory 76561198000000001
 
 # 打开官方 Klei 账号登录入口；皮肤奖励仍由游戏引擎同步
 dstmlite account klei-url
+
+# 只读查询公开 Workshop 元数据；获取内容仍走 Steam Client / SteamCMD
+dstmlite workshop info 123456789
 ```
 
 ## GitHub Actions
@@ -134,7 +145,7 @@ iOS 构建跑在 arm64 macOS runner 上，用真实 Xcode 工具链验证源码�
 **不做凭据与 DRM。** 没有实现、也不会实现 Steam / Klei 票据签发、会话伪造
 或校验绕过。
 
-**不修改授权判定。** 固定 2.3.1 是为了稳定互操作分析和注入目标。后续如果
+**不修改授权判定。** 固定引擎版本是为了稳定互操作分析和注入目标。后续如果
 确认必须加入引擎 hook，也只允许覆盖路径映射、版本状态、房间状态、资源选择
 和联机兼容层；不实现购买/受限内容判定、DRM、票据或登录绕过。
 

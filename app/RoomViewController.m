@@ -1,8 +1,9 @@
 #import "RoomViewController.h"
 
+#import "LauncherPaths.h"
+
 #import <Security/Security.h>
 
-static NSString *const kStateDirectory = @"DoNotStarveTogether";
 static NSString *const kRoomsFile = @"rooms.json";
 static NSString *const kAutoJoinFile = @"dstm_auto_join.lua";
 
@@ -54,15 +55,11 @@ static NSString *const kAutoJoinFile = @"dstm_auto_join.lua";
 }
 
 - (NSURL *)stateURL:(NSString *)filename {
-    NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(
-        NSDocumentDirectory, NSUserDomainMask, YES);
-    NSString *directory = [paths.firstObject
-        stringByAppendingPathComponent:kStateDirectory];
-    [[NSFileManager defaultManager] createDirectoryAtPath:directory
+    [[NSFileManager defaultManager] createDirectoryAtPath:LauncherPaths.stateDirectory.path
                               withIntermediateDirectories:YES
                                                attributes:nil
                                                     error:nil];
-    return [NSURL fileURLWithPath:[directory stringByAppendingPathComponent:filename]];
+    return [LauncherPaths.stateDirectory URLByAppendingPathComponent:filename];
 }
 
 - (void)loadRooms {
