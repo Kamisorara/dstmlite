@@ -12,7 +12,10 @@
 
 #import "dstm_launcher.h"
 
+#import "dstm_pack_importer.h"
+
 #import <UIKit/UIKit.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 static NSString *const kDSTMVersionJSON = @"version.json";
 static NSString *const kDSTMRoomsJSON = @"rooms.json";
@@ -189,6 +192,20 @@ static NSString *DSTMRandomNonce(void) {
 
 #pragma mark - Overlay
 
+static UIWindow *DSTMKeyWindow(void) {
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if (![scene isKindOfClass:[UIWindowScene class]]) {
+            continue;
+        }
+        for (UIWindow *candidate in ((UIWindowScene *)scene).windows) {
+            if (candidate.isKeyWindow) {
+                return candidate;
+            }
+        }
+    }
+    return nil;
+}
+
 @interface DSTMOverlayView : UIView
 @property(nonatomic, strong) UILabel *label;
 @end
@@ -223,18 +240,7 @@ static NSString *DSTMRandomNonce(void) {
 
 static void DSTMShowOverlay(NSString *message) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        UIWindow *window = nil;
-        for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-            if (![scene isKindOfClass:[UIWindowScene class]]) {
-                continue;
-            }
-            for (UIWindow *candidate in ((UIWindowScene *)scene).windows) {
-                if (candidate.isKeyWindow) {
-                    window = candidate;
-                    break;
-                }
-            }
-        }
+        UIWindow *window = DSTMKeyWindow();
         if (window == nil) {
             return;
         }
@@ -257,6 +263,296 @@ static void DSTMShowOverlay(NSString *message) {
                        });
     });
 }
+
+#pragma mark - Control panel
+
+@interface DSTMPanelView : UIView
+@property(nonatomic, copy) void (^onImportTapped)(void);
+@property(nonatomic, strong) UILabel *titleLabel;
+@property(nonatomic, strong) UILabel *detailLabel;
+@property(nonatomic, strong) UIProgressView *progressView;
+@property(nonatomic, strong) UIButton *importButton;
+@property(nonatomic, strong) UIButton *toggleButton;
+@property(nonatomic, copy) UIButtonConfiguration *toggleConfiguration;
+@property(nonatomic, assign) BOOL expanded;
+- (void)applyLayout;
+@end
+
+@implementation DSTMPanelView
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.72];
+        self.layer.cornerRadius = 10.0;
+        self.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+
+        _titleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+        _titleLabel.textColor = [UIColor whiteColor];
+        _titleLabel.font = [UIFont systemFontOfSize:13.0];
+        _titleLabel.numberOfLines = 1;
+        _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        [self addSubview:_titleLabel];
+
+        _detailLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+        _detailLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.75];
+        _detailLabel.font = [UIFont systemFontOfSize:12.0];
+        _detailLabel.numberOfLines = 2;
+        _detailLabel.translatesAutoresizingMaskIntoConstraints = NO;
+        [self addSubview:_detailLabel];
+
+        _progressView = [[UIProgressView alloc]
+            initWithProgressViewStyle:UIProgressViewStyleDefault];
+        _progressView.hidden = YES;
+        _progressView.translatesAutoresizingMaskIntoConstraints = NO;
+        [self addSubview:_progressView];
+
+        UIButtonConfiguration *importConfig =
+            [UIButtonConfiguration filledButtonConfiguration];
+        importConfig.title = @"导入资源包";
+        importConfig.image = [UIImage systemImageNamed:@"square.and.arrow.down"];
+        _importButton = [UIButton buttonWithConfiguration:importConfig
+                                           primaryAction:nil];
+        [_importButton addTarget:self
+                          action:@selector(importTapped)
+                forControlEvents:UIControlEventTouchUpInside];
+        [self addSubview:_importButton];
+
+        _toggleConfiguration = [UIButtonConfiguration tintedButtonConfiguration];
+        _toggleConfiguration.image = [UIImage systemImageNamed:@"chevron.down"];
+        _toggleButton = [UIButton buttonWithConfiguration:_toggleConfiguration
+                                           primaryAction:nil];
+        [_toggleButton addTarget:self
+                          action:@selector(toggleTapped)
+                forControlEvents:UIControlEventTouchUpInside];
+        [self addSubview:_toggleButton];
+
+        [self applyLayout];
+    }
+    return self;
+}
+
+- (void)applyLayout {
+    CGFloat width = self.frame.size.width;
+    CGRect frame = self.frame;
+
+    frame.size.height = self.expanded ? 128.0 : 44.0;
+    self.frame = frame;
+
+    _titleLabel.frame = CGRectMake(12.0, 10.0, width - 64.0, 20.0);
+    _toggleButton.frame = CGRectMake(width - 46.0, 6.0, 34.0, 32.0);
+    _importButton.frame = CGRectMake(12.0, 38.0, width - 24.0, 36.0);
+    _progressView.frame = CGRectMake(12.0, 80.0, width - 24.0, 4.0);
+    _detailLabel.frame = CGRectMake(12.0, 88.0, width - 24.0, 32.0);
+
+    _importButton.hidden = !self.expanded;
+    _progressView.hidden = !self.expanded;
+    _detailLabel.hidden = !self.expanded;
+    _toggleConfiguration.image = [UIImage systemImageNamed:
+        self.expanded ? @"chevron.up" : @"chevron.down"];
+    _toggleButton.configuration = _toggleConfiguration;
+}
+
+- (void)toggleTapped {
+    self.expanded = !self.expanded;
+    [self applyLayout];
+}
+
+- (void)importTapped {
+    if (self.onImportTapped != nil) {
+        self.onImportTapped();
+    }
+}
+
+@end
+
+@interface DSTMPanelController : NSObject <UIDocumentPickerDelegate>
+@property(nonatomic, strong) DSTMPanelView *panel;
+@property(nonatomic, strong) UIDocumentPickerViewController *picker;
+@property(nonatomic, assign) BOOL importing;
++ (instancetype)sharedController;
+- (void)mountInKeyWindow;
+- (void)refreshWithVersion:(DSTMLauncherVersion *)version
+                     rooms:(NSUInteger)roomCount;
++ (UIViewController *)topViewController;
+@end
+
+static DSTMPanelController *gPanelController = nil;
+
+@implementation DSTMPanelController
+
++ (instancetype)sharedController {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        gPanelController = [[self alloc] init];
+    });
+    return gPanelController;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        _panel = [[DSTMPanelView alloc]
+            initWithFrame:CGRectMake(16.0, 52.0, 200.0, 44.0)];
+        _panel.hidden = YES;
+        __weak typeof(self) weakSelf = self;
+        _panel.onImportTapped = ^{
+            [weakSelf presentPackPicker];
+        };
+    }
+    return self;
+}
+
++ (UIViewController *)topViewController {
+    UIWindow *window = DSTMKeyWindow();
+    UIViewController *root = window.rootViewController;
+    while (root.presentedViewController != nil) {
+        root = root.presentedViewController;
+    }
+    return root;
+}
+
+- (void)mountInKeyWindow {
+    [self mountInKeyWindowWithRetry:10];
+}
+
+- (void)mountInKeyWindowWithRetry:(NSInteger)remaining {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIWindow *window = DSTMKeyWindow();
+        if (window != nil) {
+            if (self.panel.superview == nil) {
+                CGRect frame = self.panel.frame;
+                frame.size.width = window.bounds.size.width - 32.0;
+                self.panel.frame = frame;
+                [self.panel applyLayout];
+                [window addSubview:self.panel];
+                self.panel.hidden = NO;
+            }
+        } else if (remaining > 0) {
+            dispatch_after(
+                dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
+                dispatch_get_main_queue(), ^{
+                    [self mountInKeyWindowWithRetry:remaining - 1];
+                });
+        }
+    });
+}
+
+- (void)refreshWithVersion:(DSTMLauncherVersion *)version
+                     rooms:(NSUInteger)roomCount {
+    NSString *title;
+    NSString *detail;
+
+    if (version != nil && version.pcVersion.length > 0 &&
+        ![version.pcVersion isEqualToString:@"0"]) {
+        title = [NSString stringWithFormat:@"DSTMLite · PC 构建 %@",
+            version.pcVersion];
+        detail = [NSString stringWithFormat:@"资源包：%@ · 房间：%lu",
+            version.packName, (unsigned long)roomCount];
+    } else {
+        title = @"DSTMLite · 未导入 PC 资源包";
+        detail = @"选择 .dstpack 或 zip 资源包后自动解包加载";
+    }
+    self.panel.titleLabel.text = title;
+    self.panel.detailLabel.text = detail;
+}
+
+- (void)presentPackPicker {
+    UIViewController *top;
+    NSMutableArray<UTType *> *types;
+    UTType *zipType;
+    UTType *packType;
+
+    if (self.importing) {
+        return;
+    }
+    top = [DSTMPanelController topViewController];
+    if (top == nil) {
+        DSTMShowOverlay(@"无法打开文件选择器");
+        return;
+    }
+    types = [NSMutableArray array];
+    zipType = [UTType typeWithIdentifier:@"public.zip-archive"];
+    packType = [UTType typeWithFilenameExtension:@"dstpack"];
+    if (zipType != nil) {
+        [types addObject:zipType];
+    }
+    if (packType != nil) {
+        [types addObject:packType];
+    }
+    if (types.count == 0) {
+        [types addObject:[UTType data]];
+    }
+    self.picker = [[UIDocumentPickerViewController alloc]
+        initForOpeningContentTypes:types asCopy:NO];
+    self.picker.allowsMultipleSelection = NO;
+    self.picker.delegate = self;
+    [top presentViewController:self.picker animated:YES completion:nil];
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController *)controller
+didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    self.picker = nil;
+    NSURL *url = urls.firstObject;
+    if (url != nil) {
+        [self startImport:url];
+    }
+}
+
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
+    self.picker = nil;
+}
+
+- (void)startImport:(NSURL *)url {
+    if (self.importing) {
+        return;
+    }
+    self.importing = YES;
+    self.panel.importButton.enabled = NO;
+    self.panel.progressView.hidden = NO;
+    self.panel.progressView.progress = 0.0f;
+    self.panel.detailLabel.text = @"准备导入...";
+    __weak typeof(self) weakSelf = self;
+    [DSTMPackImporter importPackAtURL:url
+        progress:^(DSTMPackImportStats *stats) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [weakSelf applyProgress:stats];
+            });
+        }
+        completion:^(NSString *summary, NSError *error) {
+            [weakSelf importFinishedWithSummary:summary error:error];
+        }];
+}
+
+- (void)applyProgress:(DSTMPackImportStats *)stats {
+    float fraction = stats.bytesTotal > 0
+        ? (float)((double)stats.bytesDone / (double)stats.bytesTotal)
+        : 0.0f;
+    self.panel.progressView.progress = fraction;
+    self.panel.detailLabel.text = stats.statusText;
+}
+
+- (void)importFinishedWithSummary:(NSString *)summary error:(NSError *)error {
+    self.importing = NO;
+    self.panel.importButton.enabled = YES;
+    self.panel.progressView.hidden = YES;
+    if (error != nil) {
+        self.panel.detailLabel.text = @"导入失败";
+        DSTMShowOverlay([NSString stringWithFormat:@"导入失败：%@",
+            error.localizedDescription]);
+        return;
+    }
+    self.panel.detailLabel.text = summary;
+    DSTMShowOverlay(summary);
+    DSTMLauncherVersion *version = [DSTMLauncherVersion readFromDirectory:
+        [DSTMLauncher stateDirectory]];
+    if (version != nil && version.pcVersion.length > 0) {
+        self.panel.titleLabel.text = [NSString stringWithFormat:
+            @"DSTMLite · PC 构建 %@", version.pcVersion];
+    }
+}
+
+@end
 
 #pragma mark - Entry point
 
@@ -313,14 +609,9 @@ static void DSTMShowOverlay(NSString *message) {
         }
     }
 
-    NSString *status;
-    if (version != nil && version.pcVersion.length > 0) {
-        status = [NSString stringWithFormat:@"DSTMLite  build %@  ·  %lu room(s)",
-                  version.pcVersion, (unsigned long)rooms.count];
-    } else {
-        status = @"DSTMLite  no version state";
-    }
-    DSTMShowOverlay(status);
+    DSTMPanelController *ui = [DSTMPanelController sharedController];
+    [ui refreshWithVersion:version rooms:rooms.count];
+    [ui mountInKeyWindow];
 }
 
 @end

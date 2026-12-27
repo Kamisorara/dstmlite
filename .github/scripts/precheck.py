@@ -73,6 +73,8 @@ def syntax_objective_c(base: list[str]) -> bool:
     files.extend(
         [
             ROOT / "inject" / "libdstmlauncher" / "dstm_launcher.m",
+            ROOT / "inject" / "libdstmlauncher" / "dstm_pack_importer.m",
+            ROOT / "inject" / "tests" / "dstm_pack_importer_test.m",
             ROOT / "inject" / "DSTModImport" / "ShareViewController.m",
         ]
     )
@@ -99,6 +101,8 @@ def syntax_c(base: list[str]) -> bool:
     paths = [
         ROOT / "inject" / "changmods" / "changmods.c",
         ROOT / "inject" / "tests" / "changmods_test.c",
+        ROOT / "inject" / "libdstmlauncher" / "dstm_zip.c",
+        ROOT / "inject" / "tests" / "dstm_zip_test.c",
     ]
     return all(
         run(

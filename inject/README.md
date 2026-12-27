@@ -8,6 +8,7 @@
 |---|---|---|
 | 路径重定向 | dylib | `changmods/changmods.c` |
 | 启动器运行时 | dylib | `libdstmlauncher/dstm_launcher.m` |
+| 资源包导入 | dylib | `libdstmlauncher/dstm_pack_importer.m`、`libdstmlauncher/dstm_zip.c` |
 | 分享导入 | appex | `DSTModImport/ShareViewController.m` |
 
 ## 构建顺序
@@ -70,6 +71,11 @@ dylib 必须被真正加载进进程，也就是必须先完成 `macho inject`�
    `<HOME>/Documents/DoNotStarveTogether/mods`；
 2. `data/...` 先检查 `<HOME>/Documents/data` 里是否存在同名文件，存在才覆盖；
 3. 沙盒资源包缺失时回退到 IPA 自带媒体，`scripts` 和 `shaders` 不由外部包替换。
+
+`data` 根目录里的内容有两个来源：桌面工具链 `dstmlite pack unpack`，或者
+游戏内面板的"导入资源包"。导入器会先校验（manifest 存在时逐文件比对
+SHA-256，否则只做 ZIP CRC），在 `data.incoming` 暂存目录解包成功后才原子
+替换旧目录，并重写 `version.json` / `dstm-version.txt` / `dstm_pc_version.lua`。
 
 这样 PC 资源包可以按构建增量覆盖，同时不会把 iOS 引擎专属内容一起换掉。
 

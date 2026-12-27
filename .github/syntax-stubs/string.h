@@ -15,3 +15,4 @@ char *strchr(const char *text, int character);
 char *strrchr(const char *text, int character);
 char *strstr(const char *haystack, const char *needle);
 #endif
+char *strdup(const char *s);

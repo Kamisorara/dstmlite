@@ -67,6 +67,12 @@ dstmlite.app
 这条路和参考 IPA 完全一致，启动器直接运行在游戏进程里，能读写游戏的
 `Documents/DoNotStarveTogether`。代价是必须自己提供 IPA 和签名证书。
 
+游戏内顶部会出现 DSTMLite 面板，展开后点击"导入资源包"即可选择
+`.dstpack` 或 `.zip` 文件。启动器会校验 ZIP CRC 与 manifest SHA-256，
+解包到沙盒 `data` 根目录并刷新 `version.json`，随后 `ChangMods` 会把引擎的
+`data/` 请求优先重定向到新资源；没有命中的文件继续回落到 IPA 自带媒体。
+导入失败时旧资源目录保持不变。
+
 ## 构建
 
 ### 本地预检

@@ -38,7 +38,6 @@ typedef struct NSDirectionalEdgeInsets { CGFloat top, leading, bottom, trailing;
 #define UIAlertActionStyleDefault 0
 #define UIAlertActionStyleCancel 1
 #define UIAlertControllerStyleAlert 1
-#define NSByteCountFormatterCountStyleFile 0
 #define NSJSONWritingPrettyPrinted (1UL << 0)
 #define NSStringEnumerationByComposedCharacterSequences (1UL << 1)
 #define NSTextAlignmentCenter 1
@@ -90,6 +89,7 @@ typedef long dispatch_once_t;
 - (void)viewDidLoad;
 - (void)presentViewController:(UIViewController *)controller animated:(BOOL)flag completion:(void (^)(void))completion;
 - (void)dismissViewControllerAnimated:(BOOL)flag completion:(void (^)(void))completion;
+@property(readonly, strong) UIViewController *presentedViewController;
 @property(readonly, strong) NSExtensionContext *extensionContext;
 @end
 
@@ -115,7 +115,9 @@ typedef long dispatch_once_t;
 @property(nonatomic) BOOL translatesAutoresizingMaskIntoConstraints;
 @property(nonatomic) NSUInteger autoresizingMask;
 @property(nonatomic) CGFloat alpha;
+@property(nonatomic) CGRect frame;
 @property(readonly) CGRect bounds;
+- (nullable UIView *)superview;
 - (instancetype)initWithFrame:(CGRect)frame;
 - (void)addSubview:(UIView *)view;
 - (void)removeFromSuperview;
@@ -207,6 +209,7 @@ int UIApplicationMain(int argc, char *argv[], NSString *principalClassName, NSSt
 
 @interface UIButton : UIView
 @property(nonatomic, getter=isEnabled) BOOL enabled;
+@property(nonatomic, copy) UIButtonConfiguration *configuration;
 + (instancetype)buttonWithConfiguration:(UIButtonConfiguration *)configuration primaryAction:(id)action;
 - (void)addTarget:(id)target action:(SEL)action forControlEvents:(NSUInteger)events;
 @end

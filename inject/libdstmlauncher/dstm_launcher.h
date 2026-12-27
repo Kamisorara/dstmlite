@@ -48,6 +48,7 @@ NS_ASSUME_NONNULL_BEGIN
 /// Entry point invoked from the engine's constructor.
 @interface DSTMLauncher : NSObject
 + (void)start;
++ (NSString *)stateDirectory;
 @end
 
 NS_ASSUME_NONNULL_END

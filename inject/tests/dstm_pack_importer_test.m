@@ -1,0 +1,153 @@
+/*
+ * dstm_pack_importer_test.m - host tests for the in-app pack importer.
+ */
+
+#import "../libdstmlauncher/dstm_pack_importer.h"
+
+#import <CommonCrypto/CommonDigest.h>
+
+#import <assert.h>
+#import <Foundation/Foundation.h>
+#import <stdio.h>
+#import <string.h>
+
+#include "zip_writer.h"
+
+static NSString *MakeRoot(void) {
+    NSString *root = [[NSTemporaryDirectory()
+        stringByAppendingPathComponent:
+            [NSString stringWithFormat:@"dstmlite-importer-%@",
+                [NSUUID UUID].UUIDString]] copy];
+    assert([[NSFileManager defaultManager] createDirectoryAtPath:root
+                                     withIntermediateDirectories:YES
+                                          attributes:nil
+                                               error:nil]);
+    return root;
+}
+
+static NSString *Sha256Hex(NSData *data) {
+    CC_SHA256_CTX ctx;
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    NSMutableString *hex = [NSMutableString string];
+
+    CC_SHA256_Init(&ctx);
+    CC_SHA256_Update(&ctx, data.bytes, data.length);
+    CC_SHA256_Final(digest, &ctx);
+    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
+        [hex appendFormat:@"%02x", digest[i]];
+    }
+    return hex;
+}
+
+static NSDictionary *ReadVersionState(NSString *stateDir) {
+    NSData *data = [NSData dataWithContentsOfFile:
+        [stateDir stringByAppendingPathComponent:@"version.json"]];
+    id object = [NSJSONSerialization JSONObjectWithData:data
+                                                options:0
+                                                  error:nil];
+    assert([object isKindOfClass:[NSDictionary class]]);
+    return object;
+}
+
+static void RunImport(NSString *packPath, NSString *dataRoot,
+                      NSString *stateDir, NSString **summary,
+                      NSError **error) {
+    [DSTMPackImporter runImportPackAtURL:[NSURL fileURLWithPath:packPath]
+                                dataRoot:[NSURL fileURLWithPath:dataRoot
+                                             isDirectory:YES]
+                                stateDir:stateDir
+                                progress:nil
+                              completion:^(NSString *s, NSError *e) {
+        *summary = s;
+        *error = e;
+    }];
+}
+
+int main(void) {
+    @autoreleasepool {
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSString *root = MakeRoot();
+        NSString *dataRoot = [root stringByAppendingPathComponent:@"dataRoot"];
+        NSString *stateDir = [root stringByAppendingPathComponent:@"state"];
+        NSData *a = [@"AAA" dataUsingEncoding:NSUTF8StringEncoding];
+        NSData *b = [@"BBBB" dataUsingEncoding:NSUTF8StringEncoding];
+        NSString *versionTxt = @"12345\n";
+        NSString *manifest = [NSString stringWithFormat:
+            @"{\"format\":\"dstpack\",\"version\":1,\"build\":\"12345\","
+            "\"file_count\":2,\"files\":["
+            "{\"path\":\"anim/a.bin\",\"size\":%lu,\"sha256\":\"%@\"},"
+            "{\"path\":\"images/b.bin\",\"size\":%lu,\"sha256\":\"%@\"}]}",
+            (unsigned long)a.length, Sha256Hex(a),
+            (unsigned long)b.length, Sha256Hex(b)];
+        NSString *summary = nil;
+        NSError *error = nil;
+        NSDictionary *version;
+
+        for (NSString *dir in @[dataRoot, stateDir]) {
+            assert([fm createDirectoryAtPath:dir
+                 withIntermediateDirectories:YES
+                                  attributes:nil
+                                       error:nil]);
+        }
+
+        TestEntry entries[] = {
+            {"manifest.json", (const unsigned char *)manifest.UTF8String,
+             strlen(manifest.UTF8String), false, false},
+            {"version.txt", (const unsigned char *)versionTxt.UTF8String,
+             strlen(versionTxt.UTF8String), false, false},
+            {"anim/a.bin", a.bytes, a.length, false, false},
+            {"images/b.bin", b.bytes, b.length, false, false},
+        };
+        NSString *packPath = [root stringByAppendingPathComponent:@"media.dstpack"];
+        test_build_zip(packPath.fileSystemRepresentation, entries, 4, false);
+
+        RunImport(packPath, dataRoot, stateDir, &summary, &error);
+        assert(error == nil);
+        assert(summary != nil);
+        assert([fm fileExistsAtPath:
+            [dataRoot stringByAppendingPathComponent:@"anim/a.bin"]]);
+        assert([fm fileExistsAtPath:
+            [dataRoot stringByAppendingPathComponent:@"images/b.bin"]]);
+        assert(![fm fileExistsAtPath:
+            [dataRoot stringByAppendingPathComponent:@"manifest.json"]]);
+        assert([[NSData dataWithContentsOfFile:
+            [dataRoot stringByAppendingPathComponent:@"anim/a.bin"]]
+            isEqualToData:a]);
+
+        version = ReadVersionState(stateDir);
+        assert([version[@"pc_version"] isEqualToString:@"12345"]);
+        assert([version[@"pack_name"] isEqualToString:@"media.dstpack"]);
+        assert([version[@"pack_sha256"] length] == 64);
+        assert([version[@"updated_at"] length] == 20);
+
+        TestEntry evilEntries[] = {
+            {"../evil.txt", a.bytes, a.length, false, false},
+        };
+        NSString *evilPack = [root stringByAppendingPathComponent:@"evil.dstpack"];
+        test_build_zip(evilPack.fileSystemRepresentation, evilEntries, 1, false);
+        summary = nil;
+        RunImport(evilPack, dataRoot, stateDir, &summary, &error);
+        assert(error != nil);
+        assert(![fm fileExistsAtPath:
+            [root stringByAppendingPathComponent:@"evil.txt"]]);
+        assert([fm fileExistsAtPath:
+            [dataRoot stringByAppendingPathComponent:@"anim/a.bin"]]);
+
+        TestEntry plainEntries[] = {
+            {"version.txt", (const unsigned char *)versionTxt.UTF8String,
+             strlen(versionTxt.UTF8String), false, false},
+            {"images/c.bin", b.bytes, b.length, false, false},
+        };
+        NSString *plainPack = [root stringByAppendingPathComponent:@"plain.zip"];
+        test_build_zip(plainPack.fileSystemRepresentation, plainEntries, 2, false);
+        RunImport(plainPack, dataRoot, stateDir, &summary, &error);
+        assert(error == nil);
+        assert([fm fileExistsAtPath:
+            [dataRoot stringByAppendingPathComponent:@"images/c.bin"]]);
+        version = ReadVersionState(stateDir);
+        assert([version[@"pc_version"] isEqualToString:@"12345"]);
+
+        printf("pack importer tests passed\n");
+    }
+    return 0;
+}

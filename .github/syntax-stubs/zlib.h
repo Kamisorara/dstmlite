@@ -19,9 +19,17 @@ typedef unsigned long uLong;
 typedef int ZLibStatus;
 #define Z_OK 0
 #define Z_STREAM_END 1
+#define Z_NEED_DICT 2
+#define Z_STREAM_ERROR (-2)
+#define Z_DATA_ERROR (-3)
+#define Z_MEM_ERROR (-4)
 #define Z_BUF_ERROR (-5)
+#define Z_VERSION_ERROR (-6)
 #define Z_NO_FLUSH 0
 #define Z_FINISH 4
+#define MAX_WBITS 15
+#define Z_DEFLATED 8
+#define Z_DEFAULT_STRATEGY 0
 int inflateInit2(z_stream *stream, int windowBits);
 int inflate(z_stream *stream, int flush);
 int inflateEnd(z_stream *stream);
@@ -29,4 +37,5 @@ int deflateInit2(z_stream *stream, int level, int method, int windowBits, int me
 int deflate(z_stream *stream, int flush);
 int deflateEnd(z_stream *stream);
 uLong crc32(uLong crc, const unsigned char *buffer, unsigned length);
+unsigned long compressBound(unsigned long sourceLen);
 #endif

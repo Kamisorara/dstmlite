@@ -22,6 +22,9 @@ ENGINE       ?= 2.3.3
 LAUNCHER     ?= $(WORK)/libdstmlauncher.dylib
 CHANGMODS    ?= $(WORK)/ChangMods.dylib
 CHANGMODS_TEST ?= $(WORK)/changmods_test
+LAUNCHER_SRCS := libdstmlauncher/dstm_launcher.m \
+                 libdstmlauncher/dstm_pack_importer.m \
+                 libdstmlauncher/dstm_zip.c
 
 .DEFAULT_GOAL := all
 .PHONY: all prepare dylibs inject sign test clean
@@ -37,13 +40,15 @@ prepare:
 	@test -d "$(APP)" || { echo "no .app found in IPA"; exit 1; }
 	@echo "prepared $(APP)"
 
-$(LAUNCHER): libdstmlauncher/dstm_launcher.m libdstmlauncher/dstm_launcher.h
+$(LAUNCHER): $(LAUNCHER_SRCS) libdstmlauncher/dstm_launcher.h \
+             libdstmlauncher/dstm_pack_importer.h libdstmlauncher/dstm_zip.h
 	@mkdir -p $(WORK)
 	xcrun clang -target $(TARGET) -isysroot $(SDK) \
 		-fobjc-arc -fvisibility=hidden -dynamiclib \
 		-Wl,-install_name,@executable_path/libdstmlauncher.dylib \
 		-framework Foundation -framework UIKit \
-		-o $@ $<
+		-framework UniformTypeIdentifiers -lz \
+		-o $@ $(LAUNCHER_SRCS)
 
 $(CHANGMODS): changmods/changmods.c
 	@mkdir -p $(WORK)
@@ -61,8 +66,21 @@ $(CHANGMODS_TEST): tests/changmods_test.c changmods/changmods.c
 		-framework CoreFoundation -framework Foundation \
 		-o $@ $<
 
-test: $(CHANGMODS_TEST)
+$(WORK)/dstm_zip_test: tests/dstm_zip_test.c libdstmlauncher/dstm_zip.c
+	@mkdir -p $(WORK)
+	xcrun clang -Wall -Wextra -Werror \
+		-o $@ $^ -lz
+
+$(WORK)/dstm_pack_importer_test: tests/dstm_pack_importer_test.m \
+		libdstmlauncher/dstm_pack_importer.m libdstmlauncher/dstm_zip.c
+	@mkdir -p $(WORK)
+	xcrun clang -fobjc-arc -Wall -Wextra -Werror \
+		-o $@ $^ -framework Foundation -lz
+
+test: $(CHANGMODS_TEST) $(WORK)/dstm_zip_test $(WORK)/dstm_pack_importer_test
 	./$(CHANGMODS_TEST)
+	./$(WORK)/dstm_zip_test
+	./$(WORK)/dstm_pack_importer_test
 
 inject: dylibs
 	@test -d "$(APP)" || { echo "run 'make prepare IPA=...' first"; exit 1; }

@@ -21,7 +21,7 @@ typedef long dispatch_once_t;
 #define NSStringEnumerationByComposedCharacterSequences (1UL << 1)
 
 @class NSData, NSDate, NSDateFormatter, NSError, NSFileManager, NSUUID,
-  NSString, NSTimeZone, NSURL, NSURLComponents, NSURLQueryItem;
+  NSString, NSTimeZone, NSLocale, NSURL, NSURLComponents, NSURLQueryItem;
 
 typedef NSString *NSNotificationName;
 typedef NSString *NSErrorDomain;
@@ -100,6 +100,11 @@ enum {
 @interface NSMutableDictionary<KeyType, ObjectType> : NSDictionary
 + (instancetype)dictionary;
 - (void)setObject:(ObjectType)object forKeyedSubscript:(KeyType)key;
+- (void)removeObjectForKey:(KeyType)key;
+@end
+
+@interface NSNull : NSObject
++ (instancetype)null;
 @end
 
 @interface NSString : NSObject
@@ -130,11 +135,15 @@ enum {
 + (instancetype)stringWithString:(NSString *)string;
 + (instancetype)stringWithCapacity:(NSUInteger)capacity;
 + (instancetype)stringWithFormat:(NSString *)format, ...;
++ (instancetype)stringWithUTF8String:(const char *)str;
+@property(readonly) const char *UTF8String;
+@property(readonly) const char *fileSystemRepresentation;
 @end
 
 @interface NSMutableString : NSString
 - (void)appendString:(NSString *)string;
 - (void)appendFormat:(NSString *)format, ...;
++ (instancetype)string;
 @end
 
 @interface NSURL : NSObject
@@ -174,7 +183,9 @@ enum {
 @property(readonly) NSUInteger length;
 @property(readonly) const void *bytes;
 - (BOOL)writeToURL:(NSURL *)url atomically:(BOOL)flag;
+- (BOOL)writeToFile:(NSString *)path atomically:(BOOL)flag;
 - (NSString *)base64EncodedStringWithOptions:(NSUInteger)options;
+- (BOOL)isEqualToData:(NSData *)data;
 + (instancetype)dataWithContentsOfURL:(NSURL *)url;
 + (instancetype)dataWithContentsOfFile:(NSString *)path;
 + (instancetype)dataWithBytes:(const void *)bytes length:(NSUInteger)length;
@@ -213,7 +224,12 @@ enum {
 @interface NSDateFormatter : NSObject
 @property(copy) NSString *dateFormat;
 @property(copy) NSTimeZone *timeZone;
+@property(strong) NSLocale *locale;
 - (NSString *)stringFromDate:(NSDate *)date;
+@end
+
+@interface NSLocale : NSObject
++ (nullable instancetype)localeWithLocaleIdentifier:(NSString *)identifier;
 @end
 
 @interface NSTimeZone : NSObject
@@ -240,11 +256,14 @@ enum {
 
 @interface NSCharacterSet : NSObject
 + (instancetype)decimalDigitCharacterSet;
++ (instancetype)whitespaceAndNewlineCharacterSet;
 @end
 
 @interface NSByteCountFormatter : NSObject
 + (NSString *)stringFromByteCount:(long long)byteCount countStyle:(NSUInteger)style;
 @end
+
+#define NSByteCountFormatterCountStyleFile 0
 
 typedef void *dispatch_queue_t;
 void dispatch_async(dispatch_queue_t queue, void (^block)(void));
