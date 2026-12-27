@@ -52,15 +52,20 @@ static NSDictionary *ReadVersionState(NSString *stateDir) {
 static void RunImport(NSString *packPath, NSString *dataRoot,
                       NSString *stateDir, NSString **summary,
                       NSError **error) {
+    NSString *resultSummary = nil;
+    NSError *resultError = nil;
+
     [DSTMPackImporter runImportPackAtURL:[NSURL fileURLWithPath:packPath]
                                 dataRoot:[NSURL fileURLWithPath:dataRoot
                                              isDirectory:YES]
                                 stateDir:stateDir
                                 progress:nil
                               completion:^(NSString *s, NSError *e) {
-        *summary = s;
-        *error = e;
+        resultSummary = s;
+        resultError = e;
     }];
+    *summary = resultSummary;
+    *error = resultError;
 }
 
 int main(void) {
