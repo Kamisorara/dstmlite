@@ -34,8 +34,8 @@ typedef void (^DSTMPackImportCompletionBlock)(NSString * _Nullable summary,
 + (NSURL *)engineDataRoot;
 
 /// Composition hook used by tests; does not touch the filesystem.
-+ (NSURL *)engineDataRootWithDocumentsPath:(NSString *)documentsPath
-                                  bundleID:(NSString *)bundleID;
++ (NSURL *)engineDataRootWithDocumentsPath:(nullable NSString *)documentsPath
+                                  bundleID:(nullable NSString *)bundleID;
 
 /// Documents/dstpack inbox that is visible in Files and Finder.
 + (NSURL *)inboxDirectory;
