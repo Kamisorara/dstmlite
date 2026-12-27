@@ -13,16 +13,19 @@
 ## 构建顺序
 
 ```bash
-# 1. 准备工作副本（不修改原始 IPA）
+# 1. 准备工作副本（不修改原始 IPA；默认校验 2.3.3）
 make prepare IPA=/path/to/YourCopy.ipa
 
 # 2. 编译两个 dylib（arm64, iOS 15+）
 make dylibs
 
-# 3. 拷入 .app 并注入两条 LC_LOAD_DYLIB
+# 3. 运行宿主路径策略测试
+make test
+
+# 4. 拷入 .app 并注入两条 LC_LOAD_DYLIB
 make inject
 
-# 4. 重签（注入会让原签名失效）
+# 5. 重签（注入会让原签名失效）
 make sign IDENTITY="Apple Development: Your Name (TEAMID)"
 ```
 
@@ -34,11 +37,12 @@ make all IPA=/path/to/YourCopy.ipa IDENTITY="Apple Development: Your Name (TEAMI
 
 ## 关键约束
 
-### 固定 2.3.1 引擎基线
+### 引擎基线
 
-`make prepare` 会先运行 `dstmlite engine verify-ipa`。它只读 IPA 内的
-`Info.plist` 和主程序，校验版本、构建号、Bundle ID、大小和 SHA-256。当前
-基线是官方 2.3.1 解密引擎。不同引擎构建会被拒绝；不要手动跳过这个检查。
+`make prepare` 会先运行 `dstmlite engine verify-ipa --baseline 2.3.3`。它只读
+IPA 内的 `Info.plist` 和主程序，校验版本、构建号、Bundle ID、大小和 SHA-256。
+默认基线是官方 2.3.3 砸壳引擎；旧的 2.3.1 解密基线可以用
+`ENGINE=2.3.1` 显式选择。不同引擎构建会被拒绝；不要手动跳过这个检查。
 
 这里固定基线是为了稳定互操作层。不得为实现购买、DRM 或账号校验绕过而
 修改引擎。
@@ -68,6 +72,9 @@ dylib 必须被真正加载进进程，也就是必须先完成 `macho inject`�
 3. 沙盒资源包缺失时回退到 IPA 自带媒体，`scripts` 和 `shaders` 不由外部包替换。
 
 这样 PC 资源包可以按构建增量覆盖，同时不会把 iOS 引擎专属内容一起换掉。
+
+路径根会优先解析 `group.com.dstmlite.shared`；主程序没有该 entitlement 时，
+自动回退到游戏自身的 `HOME/Documents`。独立 App 和注入 dylib 都使用这个规则。
 
 ### Share Extension 需要共享容器
 

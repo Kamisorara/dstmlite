@@ -18,17 +18,19 @@ APP          ?= $(WORK)/Payload/dontstarvetogether.app
 SDK          ?= $(shell xcrun --sdk iphoneos --show-sdk-path)
 TARGET       ?= arm64-apple-ios15.0
 IDENTITY     ?= -
+ENGINE       ?= 2.3.3
 LAUNCHER     ?= $(WORK)/libdstmlauncher.dylib
 CHANGMODS    ?= $(WORK)/ChangMods.dylib
+CHANGMODS_TEST ?= $(WORK)/changmods_test
 
 .DEFAULT_GOAL := all
-.PHONY: all prepare dylibs inject sign clean
+.PHONY: all prepare dylibs inject sign test clean
 
 all: prepare dylibs inject sign
 
 prepare:
 	@test -n "$(IPA)" || { echo "set IPA=/path/to/YourCopy.ipa"; exit 1; }
-	dstmlite engine verify-ipa "$(IPA)"
+	dstmlite engine verify-ipa "$(IPA)" --baseline "$(ENGINE)"
 	@rm -rf "$(WORK)"
 	@mkdir -p "$(WORK)"
 	unzip -q "$(IPA)" -d "$(WORK)"
@@ -48,9 +50,19 @@ $(CHANGMODS): changmods/changmods.c
 	xcrun clang -target $(TARGET) -isysroot $(SDK) \
 		-fvisibility=hidden -dynamiclib \
 		-Wl,-install_name,@executable_path/ChangMods.dylib \
+		-framework CoreFoundation \
 		-o $@ $<
 
 dylibs: $(LAUNCHER) $(CHANGMODS)
+
+$(CHANGMODS_TEST): tests/changmods_test.c changmods/changmods.c
+	@mkdir -p $(WORK)
+	xcrun clang -Wall -Wextra -Werror \
+		-framework CoreFoundation -framework Foundation \
+		-o $@ $<
+
+test: $(CHANGMODS_TEST)
+	./$(CHANGMODS_TEST)
 
 inject: dylibs
 	@test -d "$(APP)" || { echo "run 'make prepare IPA=...' first"; exit 1; }

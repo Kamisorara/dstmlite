@@ -68,6 +68,9 @@ jobs:
       - name: Build dylibs
         run: make dylibs
 
+      - name: Run host path tests
+        run: make test
+
       - name: Inspect products
         run: |
           file build/*.dylib
@@ -75,6 +78,13 @@ jobs:
           otool -L build/libdstmlauncher.dylib
           echo "--- ChangMods dependencies ---"
           otool -L build/ChangMods.dylib
+
+      - name: Ad-hoc sign and verify dylibs
+        run: |
+          codesign --force --sign - build/libdstmlauncher.dylib
+          codesign --force --sign - build/ChangMods.dylib
+          codesign --verify --strict build/libdstmlauncher.dylib
+          codesign --verify --strict build/ChangMods.dylib
 
       - name: Verify interpose section
         run: |

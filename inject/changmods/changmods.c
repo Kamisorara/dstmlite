@@ -22,12 +22,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <CoreFoundation/CoreFoundation.h>
+#include <objc/message.h>
+#include <objc/runtime.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
 
 #define MODS_SUBPATH "/Documents/DoNotStarveTogether/mods"
 #define DATA_SUBPATH "/Documents/data"
+#define APP_GROUP_ID "group.com.dstmlite.shared"
 #define MAX_PATH 1024
 
 static char g_mods_root[MAX_PATH];
@@ -54,6 +58,37 @@ static void mkdir_p(const char *path) {
         }
     }
     mkdir(buf, 0755);
+}
+
+/*
+ * iOS exposes an app group container only when the host bundle has the matching
+ * entitlement. Returning false makes the launcher stay on its own Documents
+ * directory instead of failing to start.
+ */
+static bool app_group_root(char *out, size_t out_size) {
+    id manager = ((id (*)(id, SEL))objc_msgSend)(
+        objc_getClass("NSFileManager"),
+        sel_registerName("defaultManager"));
+    if (manager == nil) {
+        return false;
+    }
+
+    id container = ((id (*)(id, SEL, CFStringRef))objc_msgSend)(
+        manager,
+        sel_registerName("containerURLForSecurityApplicationGroupIdentifier:"),
+        CFSTR(APP_GROUP_ID));
+    if (container == nil) {
+        return false;
+    }
+
+    CFStringRef path = ((CFStringRef (*)(id, SEL))objc_msgSend)(
+        container,
+        sel_registerName("path"));
+    if (path == NULL ||
+        !CFStringGetCString(path, out, (CFIndex)out_size, kCFStringEncodingUTF8)) {
+        return false;
+    }
+    return strlen(out) > 0;
 }
 
 /*
@@ -395,6 +430,22 @@ __attribute__((constructor))
 static void changmods_init(void) {
     const char *home = getenv("HOME");
     int n;
+    char shared_root[MAX_PATH];
+
+    if (app_group_root(shared_root, sizeof(shared_root))) {
+        n = snprintf(g_mods_root, sizeof(g_mods_root),
+                     "%s/DoNotStarveTogether/mods", shared_root);
+        if (n > 0 && (size_t)n < sizeof(g_mods_root)) {
+            g_mods_root_len = (size_t)n;
+            mkdir_p(g_mods_root);
+        }
+
+        n = snprintf(g_data_root, sizeof(g_data_root), "%s/data", shared_root);
+        if (n > 0 && (size_t)n < sizeof(g_data_root)) {
+            g_data_root_len = (size_t)n;
+        }
+        return;
+    }
 
     if (home == NULL || home[0] == '\0') {
         return;

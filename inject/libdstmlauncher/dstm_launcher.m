@@ -17,6 +17,7 @@
 static NSString *const kDSTMVersionJSON = @"version.json";
 static NSString *const kDSTMRoomsJSON = @"rooms.json";
 static NSString *const kDSTMAutoJoinLua = @"dstm_auto_join.lua";
+static NSString *const kDSTMAppGroup = @"group.com.dstmlite.shared";
 
 // Redeclare the readonly properties as readwrite so the loader can populate them.
 @interface DSTMLauncherVersion ()
@@ -261,7 +262,25 @@ static void DSTMShowOverlay(NSString *message) {
 
 @implementation DSTMLauncher
 
++ (NSURL *)sharedContainer {
+    NSURL *container = [[NSFileManager defaultManager]
+        containerURLForSecurityApplicationGroupIdentifier:kDSTMAppGroup];
+    if (container != nil) {
+        return container;
+    }
+
+    NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(
+        NSDocumentDirectory, NSUserDomainMask, YES);
+    return [NSURL fileURLWithPath:paths.firstObject ?: NSTemporaryDirectory()
+                                      isDirectory:YES];
+}
+
 + (NSString *)stateDirectory {
+    NSURL *shared = [self sharedContainer];
+    if (shared != nil) {
+        return [shared.path stringByAppendingPathComponent:@"DoNotStarveTogether"];
+    }
+
     NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(
         NSDocumentDirectory, NSUserDomainMask, YES);
     NSString *documents = paths.firstObject;

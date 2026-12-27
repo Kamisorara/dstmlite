@@ -1,0 +1,71 @@
+/*
+ * changmods_test.c - host-side tests for the launcher path policy.
+ *
+ * Including the implementation keeps its internal helpers testable without
+ * exporting symbols from the production dylib. Run this with `make test` on
+ * macOS; the production dylib is still built separately for iOS.
+ */
+
+#include "../changmods/changmods.c"
+
+#include <assert.h>
+
+static void write_file(const char *path, const char *content) {
+    FILE *fp = fopen(path, "w");
+    assert(fp != NULL);
+    assert(fputs(content, fp) != EOF);
+    assert(fclose(fp) == 0);
+}
+
+static void assert_same(const char *actual, const char *expected) {
+    assert(actual != NULL);
+    assert(strcmp(actual, expected) == 0);
+}
+
+int main(void) {
+    char home_template[] = "/tmp/dstmlite-changmods-XXXXXX";
+    char *home = mkdtemp(home_template);
+    char expected[MAX_PATH];
+    char *path;
+
+    assert(home != NULL);
+    assert(setenv("HOME", home, 1) == 0);
+    changmods_init();
+
+    assert(g_mods_root_len > 0);
+    assert(g_data_root_len > 0);
+
+    snprintf(expected, sizeof(expected), "%s/example/modinfo.lua", g_mods_root);
+    path = rewrite_path("mods/example/modinfo.lua");
+    assert_same(path, expected);
+    free(path);
+
+    path = rewrite_optional_path("scripts/mods/example/modinfo.lua");
+    assert_same(path, expected);
+    free(path);
+
+    path = rewrite_resource_path("data/databundles/images.zip");
+    assert(path == NULL);
+
+    snprintf(expected, sizeof(expected), "%s/databundles", g_data_root);
+    mkdir_p(expected);
+    snprintf(expected, sizeof(expected), "%s/databundles/images.zip", g_data_root);
+    write_file(expected, "pc-media");
+
+    path = rewrite_resource_path("data/databundles/images.zip");
+    assert_same(path, expected);
+    free(path);
+
+    FILE *fp = fopen("data/databundles/images.zip", "r");
+    char buffer[16];
+    assert(fp != NULL);
+    assert(fgets(buffer, sizeof(buffer), fp) != NULL);
+    assert(strcmp(buffer, "pc-media") == 0);
+    assert(fclose(fp) == 0);
+
+    assert(rewrite_resource_path("data/../secrets.txt") == NULL);
+    assert(rewrite_resource_path("../data/databundles/images.zip/../ids.txt") == NULL);
+
+    printf("changmods path tests passed\n");
+    return 0;
+}
