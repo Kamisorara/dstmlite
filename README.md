@@ -69,13 +69,15 @@ dstmlite.app
 `data/databundles`（iOS 引擎自己的 scripts/shaders 等平台文件）与启动
 splash，官方移动版的松散媒体全部剔除，游戏内容改由启动器里导入的
 `.dstpack` 提供。`ChangMods` 对 `data/` 请求逐文件重定向：沙盒里有的用
-PC 资源，没有的回落到内置 databundles。代价是必须自己提供 IPA 和签名证书。
+`.dstpack` 提供：资源包解包到引擎自己的数据根
+（`Documents/Applications/<bundle-id>/data`，即引擎日志里的 `FULLPATH`），
+引擎按根相对路径自然命中 PC 内容，未覆盖的文件回落到内置 databundles。
+代价是必须自己提供 IPA 和签名证书。
 
 游戏内顶部会出现 DSTMLite 面板，展开后点击"导入资源包"即可选择
-`.dstpack` 或 `.zip` 文件。启动器会校验 ZIP CRC 与 manifest SHA-256，
-解包到沙盒 `data` 根目录并刷新 `version.json`，随后 `ChangMods` 会把引擎的
-`data/` 请求优先重定向到新资源；没有命中的文件继续回落到 IPA 自带媒体。
-导入失败时旧资源目录保持不变。
+`.dstpack` 或 `.zip` 文件，或者把文件拷进"文件"App 里游戏 Documents 的
+`dstpack` 收件箱，下次启动自动导入。启动器会校验 ZIP CRC 与 manifest
+SHA-256，解包到引擎数据根并刷新 `version.json`；导入完成重启游戏后生效。
 
 ## 构建
 

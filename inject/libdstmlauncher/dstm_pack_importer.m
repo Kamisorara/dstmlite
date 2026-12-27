@@ -214,9 +214,29 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
     return [NSURL fileURLWithPath:documents isDirectory:YES];
 }
 
-+ (NSURL *)packDataRoot {
-    return [[self sharedContainer] URLByAppendingPathComponent:@"data"
-                                                   isDirectory:YES];
++ (NSURL *)engineDataRootWithDocumentsPath:(NSString *)documentsPath
+                                  bundleID:(NSString *)bundleID {
+    NSURL *root = [NSURL fileURLWithPath:documentsPath ?: @""
+                             isDirectory:YES];
+    root = [root URLByAppendingPathComponent:@"Applications" isDirectory:YES];
+    root = [root URLByAppendingPathComponent:bundleID ?: @"dontstarvetogether"
+                                isDirectory:YES];
+    root = [root URLByAppendingPathComponent:@"data" isDirectory:YES];
+    return root;
+}
+
++ (NSURL *)engineDataRoot {
+    NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(
+        NSDocumentDirectory, NSUserDomainMask, YES);
+    NSString *documents = paths.firstObject ?: NSTemporaryDirectory();
+    NSURL *root = [self engineDataRootWithDocumentsPath:documents
+                                               bundleID:
+        [NSBundle mainBundle].bundleIdentifier];
+    [[NSFileManager defaultManager] createDirectoryAtURL:root
+                             withIntermediateDirectories:YES
+                                              attributes:nil
+                                                   error:nil];
+    return root;
 }
 
 + (NSURL *)inboxDirectory {
@@ -252,7 +272,7 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
 + (void)importPendingInboxPacks:(DSTMPackProgressBlock)progress
                      completion:(void (^)(NSUInteger imported,
                                           NSUInteger failed))completion {
-    NSURL *dataRoot = [self packDataRoot];
+    NSURL *dataRoot = [self engineDataRoot];
     NSURL *shared = [self sharedContainer];
     NSString *stateDir = [shared.path
         stringByAppendingPathComponent:@"DoNotStarveTogether"];
@@ -299,7 +319,7 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
 + (void)importPackAtURL:(NSURL *)url
                progress:(DSTMPackProgressBlock)progress
              completion:(DSTMPackImportCompletionBlock)completion {
-    NSURL *dataRoot = [self packDataRoot];
+    NSURL *dataRoot = [self engineDataRoot];
     NSURL *shared = [self sharedContainer];
     NSString *stateDir = [shared.path
         stringByAppendingPathComponent:@"DoNotStarveTogether"];
@@ -325,8 +345,6 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSString *packPath = url.path;
     NSString *dataPath = dataRoot.path;
-    NSString *stagePath = [[dataPath stringByDeletingLastPathComponent]
-        stringByAppendingPathComponent:@"data.incoming"];
     DSTMPackImportStats *stats = [[DSTMPackImportStats alloc] init];
     NSString *packSha;
     NSError *error = nil;
@@ -340,7 +358,6 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
     NSMutableDictionary<NSString *, NSNumber *> *expectedSize = nil;
     NSMutableDictionary<NSString *, NSString *> *pending = nil;
     NSString *pcVersion = nil;
-    NSString *trashPath = nil;
     NSString *summary = nil;
     BOOL scoped = [url startAccessingSecurityScopedResource];
 
@@ -431,15 +448,11 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
         pcVersion = @"0";
     }
 
-    if ([fm fileExistsAtPath:stagePath]) {
-        [fm removeItemAtURL:[NSURL fileURLWithPath:stagePath isDirectory:YES]
-                      error:nil];
-    }
-    if (![fm createDirectoryAtPath:stagePath
+    if (![fm createDirectoryAtPath:dataPath
        withIntermediateDirectories:YES
                         attributes:nil
                              error:&error]) {
-        error = PackError(4, @"无法创建解包目录");
+        error = PackError(4, @"无法创建引擎数据目录");
         goto finish;
     }
 
@@ -470,7 +483,7 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
         CC_SHA256_Init(&chunkCtx.sha);
         chunkCtx.stats = stats;
         if (dstm_zip_extract_entry(zip, i,
-                                   stagePath.fileSystemRepresentation,
+                                   dataPath.fileSystemRepresentation,
                                    import_chunk_cb, &chunkCtx,
                                    zerr, sizeof(zerr)) != 0) {
             error = PackError(3, [NSString stringWithFormat:
@@ -502,37 +515,6 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
         goto finish;
     }
 
-    if ([fm fileExistsAtPath:dataPath]) {
-        trashPath = [[dataPath stringByDeletingLastPathComponent]
-            stringByAppendingPathComponent:
-                [NSString stringWithFormat:@"data.old-%@",
-                    [NSUUID UUID].UUIDString]];
-        if (![fm moveItemAtURL:[NSURL fileURLWithPath:dataPath isDirectory:YES]
-                         toURL:[NSURL fileURLWithPath:trashPath isDirectory:YES]
-                         error:&error]) {
-            error = PackError(5, @"无法备份旧资源目录");
-            goto finish;
-        }
-    }
-    if (![fm moveItemAtURL:[NSURL fileURLWithPath:stagePath isDirectory:YES]
-                     toURL:[NSURL fileURLWithPath:dataPath isDirectory:YES]
-                     error:&error]) {
-        if (trashPath != nil) {
-            [fm moveItemAtURL:[NSURL fileURLWithPath:trashPath isDirectory:YES]
-                        toURL:[NSURL fileURLWithPath:dataPath isDirectory:YES]
-                        error:nil];
-        }
-        error = PackError(5, @"无法安装新资源目录");
-        goto finish;
-    }
-    if (trashPath != nil) {
-        NSString *trash = trashPath;
-        dispatch_async(dispatch_get_global_queue(0, 0), ^{
-            [fm removeItemAtURL:[NSURL fileURLWithPath:trash isDirectory:YES]
-                          error:nil];
-        });
-    }
-
     WriteVersionState(stateDir, pcVersion, url.lastPathComponent ?: @"",
                       packSha, IsoTimestamp());
     summary = [NSString stringWithFormat:@"已导入 %lu 个文件（%@）",
@@ -543,10 +525,6 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
 finish:
     if (zip != NULL) {
         dstm_zip_close(zip);
-    }
-    if (error != nil) {
-        [fm removeItemAtURL:[NSURL fileURLWithPath:stagePath isDirectory:YES]
-                      error:nil];
     }
     if (scoped) {
         [url stopAccessingSecurityScopedResource];

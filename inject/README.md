@@ -83,13 +83,17 @@ dylib 必须被真正加载进进程，也就是必须先完成 `macho inject`�
 
 1. `mods`、`scripts/mods` 和 `../mods` 强制映射到
    `<HOME>/Documents/DoNotStarveTogether/mods`；
-2. `data/...` 先检查 `<HOME>/Documents/data` 里是否存在同名文件，存在才覆盖；
-3. 沙盒资源包缺失时回退到 IPA 自带媒体，`scripts` 和 `shaders` 不由外部包替换。
+2. 媒体不依赖 interpose：iOS 引擎的数据根是
+   `<HOME>/Documents/Applications/<bundle-id>/data`（引擎日志里的
+   `FULLPATH`），资源包直接解包到这个目录，引擎按根相对路径
+   （`databundles/...`、`levels/...`）自然命中 PC 内容；
+3. 底座保留 `databundles/`（引擎自己的 scripts/shaders），资源包未覆盖的
+   文件回退到 IPA 自带媒体。
 
 `data` 根目录里的内容有两个来源：桌面工具链 `dstmlite pack unpack`，或者
 游戏内面板的"导入资源包"。导入器会先校验（manifest 存在时逐文件比对
-SHA-256，否则只做 ZIP CRC），在 `data.incoming` 暂存目录解包成功后才原子
-替换旧目录，并重写 `version.json` / `dstm-version.txt` / `dstm_pc_version.lua`。
+SHA-256，否则只做 ZIP CRC），解包时逐文件校验并直接落盘到引擎数据根，
+并重写 `version.json` / `dstm-version.txt` / `dstm_pc_version.lua`。
 
 游戏内有两条导入路径，参考 DSTM 的接口设计：
 

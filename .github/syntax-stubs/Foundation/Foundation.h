@@ -266,6 +266,12 @@ enum {
 
 #define NSByteCountFormatterCountStyleFile 0
 
+@interface NSBundle : NSObject
++ (instancetype)mainBundle;
+@property(readonly, copy) NSString *bundleIdentifier;
+@end
+
+
 typedef void *dispatch_queue_t;
 void dispatch_async(dispatch_queue_t queue, void (^block)(void));
 dispatch_queue_t dispatch_get_main_queue(void);

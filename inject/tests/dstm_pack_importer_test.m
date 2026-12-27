@@ -163,6 +163,15 @@ int main(void) {
         version = ReadVersionState(stateDir);
         assert([version[@"pc_version"] isEqualToString:@"12345"]);
 
+        NSURL *engineRoot = [DSTMPackImporter
+            engineDataRootWithDocumentsPath:@"/tmp/docs"
+                                   bundleID:@"com.test.dst"];
+        assert([engineRoot.path hasSuffix:@"/Applications/com.test.dst/data"]);
+        NSURL *fallbackRoot = [DSTMPackImporter
+            engineDataRootWithDocumentsPath:@"/tmp/docs" bundleID:nil];
+        assert([fallbackRoot.path
+            hasSuffix:@"/Applications/dontstarvetogether/data"]);
+
         printf("pack importer tests passed\n");
     }
     return 0;
