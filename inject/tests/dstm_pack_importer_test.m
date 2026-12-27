@@ -68,6 +68,14 @@ static void RunImport(NSString *packPath, NSString *dataRoot,
     *error = resultError;
 }
 
+static void AssertNoError(NSError *error) {
+    if (error != nil) {
+        fprintf(stderr, "unexpected import error: %s\n",
+                error.localizedDescription.UTF8String);
+    }
+    assert(error == nil);
+}
+
 int main(void) {
     @autoreleasepool {
         NSFileManager *fm = [NSFileManager defaultManager];
@@ -77,13 +85,16 @@ int main(void) {
         NSData *a = [@"AAA" dataUsingEncoding:NSUTF8StringEncoding];
         NSData *b = [@"BBBB" dataUsingEncoding:NSUTF8StringEncoding];
         NSString *versionTxt = @"12345\n";
+        NSData *versionData = [versionTxt dataUsingEncoding:NSUTF8StringEncoding];
         NSString *manifest = [NSString stringWithFormat:
             @"{\"format\":\"dstpack\",\"version\":1,\"build\":\"12345\","
-            "\"file_count\":2,\"files\":["
+            "\"file_count\":3,\"files\":["
             "{\"path\":\"anim/a.bin\",\"size\":%lu,\"sha256\":\"%@\"},"
-            "{\"path\":\"images/b.bin\",\"size\":%lu,\"sha256\":\"%@\"}]}",
+            "{\"path\":\"images/b.bin\",\"size\":%lu,\"sha256\":\"%@\"},"
+            "{\"path\":\"version.txt\",\"size\":%lu,\"sha256\":\"%@\"}]}",
             (unsigned long)a.length, Sha256Hex(a),
-            (unsigned long)b.length, Sha256Hex(b)];
+            (unsigned long)b.length, Sha256Hex(b),
+            (unsigned long)versionData.length, Sha256Hex(versionData)];
         NSString *summary = nil;
         NSError *error = nil;
         NSDictionary *version;
@@ -107,7 +118,7 @@ int main(void) {
         test_build_zip(packPath.fileSystemRepresentation, entries, 4, false);
 
         RunImport(packPath, dataRoot, stateDir, &summary, &error);
-        assert(error == nil);
+        AssertNoError(error);
         assert(summary != nil);
         assert([fm fileExistsAtPath:
             [dataRoot stringByAppendingPathComponent:@"anim/a.bin"]]);
@@ -146,7 +157,7 @@ int main(void) {
         NSString *plainPack = [root stringByAppendingPathComponent:@"plain.zip"];
         test_build_zip(plainPack.fileSystemRepresentation, plainEntries, 2, false);
         RunImport(plainPack, dataRoot, stateDir, &summary, &error);
-        assert(error == nil);
+        AssertNoError(error);
         assert([fm fileExistsAtPath:
             [dataRoot stringByAppendingPathComponent:@"images/c.bin"]]);
         version = ReadVersionState(stateDir);
