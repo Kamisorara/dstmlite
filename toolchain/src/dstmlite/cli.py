@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict
 import json
 import sys
 
-from . import __version__, dstpack, macho, mods, room, tunnel, version
+from . import __version__, account, dstpack, engine, macho, mods, room, tunnel, version
 
 
 def _print(data) -> None:
@@ -208,6 +209,78 @@ def cmd_version(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_account(args: argparse.Namespace) -> int:
+    if args.action == "steam-url":
+        if not args.value:
+            raise ValueError("steam-url requires a return_to URL")
+        _print({"url": account.build_steam_login_url(args.value, realm=args.realm)})
+        return 0
+
+    if args.action == "steam-verify":
+        if not args.value:
+            raise ValueError("steam-verify requires a callback URL")
+        steam_id = account.verify_steam_callback(
+            args.value,
+            expected_return_to=args.allowed_return_to,
+        )
+        if args.state_dir:
+            path = account.write_account_state(args.state_dir, steam_id)
+            _print({"verified": True, "steam_id64": steam_id, "path": str(path)})
+        else:
+            _print({"verified": True, "steam_id64": steam_id})
+        return 0
+
+    if args.action == "steam-profile":
+        if not args.value:
+            raise ValueError("steam-profile requires a SteamID64")
+        profile = account.fetch_steam_profile(args.value, api_key=args.api_key)
+        _print(profile.__dict__)
+        return 0
+
+    if args.action == "steam-inventory":
+        if not args.value:
+            raise ValueError("steam-inventory requires a SteamID64")
+        snapshot = account.fetch_steam_inventory(
+            args.value,
+            app_id=args.app_id,
+            context_id=args.context_id,
+            language=args.language,
+            count=args.count,
+        )
+        _print(
+            {
+                "steam_id64": snapshot.steam_id64,
+                "app_id": snapshot.app_id,
+                "context_id": snapshot.context_id,
+                "total_inventory_count": snapshot.total_inventory_count,
+                "items": [asdict(item) for item in snapshot.items],
+            }
+        )
+        return 0
+
+    if args.action == "klei-url":
+        _print({"login_url": account.KLEI_LOGIN_URL, "rewards_url": account.KLEI_REWARDS_URL})
+        return 0
+
+    state = account.read_account_state(args.dir)
+    _print(state.__dict__ if state else {"state": None})
+    return 0
+
+
+def cmd_engine(args: argparse.Namespace) -> int:
+    if args.action == "show":
+        _print(engine.baseline_payload())
+        return 0
+
+    if args.action == "verify":
+        result = engine.verify_macho(args.path)
+    else:
+        result = engine.verify_ipa(args.path)
+
+    _print(engine.verification_payload(result))
+    return 0 if result.ok else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="dstmlite",
@@ -275,6 +348,30 @@ def build_parser() -> argparse.ArgumentParser:
     v.add_argument("--pack-name", default="")
     v.add_argument("--pack-sha256", default="")
     v.set_defaults(func=cmd_version)
+
+    a = sub.add_parser("account", help="Steam identity and Klei account state")
+    a.add_argument("action", choices=[
+        "steam-url", "steam-verify", "steam-profile", "steam-inventory",
+        "klei-url", "state",
+    ])
+    a.add_argument("value", nargs="?", help="action-specific URL, callback or SteamID64")
+    a.add_argument("--return-to")
+    a.add_argument("--realm")
+    a.add_argument("--allowed-return-to")
+    a.add_argument("--api-key")
+    a.add_argument("--state-dir", default="")
+    a.add_argument("--dir", default=".")
+    a.add_argument("--steam-id64")
+    a.add_argument("--app-id", type=int, default=account.DST_APP_ID)
+    a.add_argument("--context-id", default="2")
+    a.add_argument("--language", default="english")
+    a.add_argument("--count", type=int, default=2000)
+    a.set_defaults(func=cmd_account)
+
+    e = sub.add_parser("engine", help="show or verify the pinned 2.3.1 engine baseline")
+    e.add_argument("action", choices=["show", "verify", "verify-ipa"])
+    e.add_argument("path", nargs="?")
+    e.set_defaults(func=cmd_engine)
 
     return p
 
