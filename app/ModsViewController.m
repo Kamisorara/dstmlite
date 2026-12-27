@@ -159,7 +159,7 @@
                 includingPropertiesForKeys:nil
                 options:0
                 error:nil]) {
-            if ([child URLByAppendingPathComponent:@"modinfo.lua"]
+            if ([[child URLByAppendingPathComponent:@"modinfo.lua"]
                     checkResourceIsReachableAndReturnError:nil]) {
                 modDirectory = child;
                 modInfo = [child URLByAppendingPathComponent:@"modinfo.lua"];

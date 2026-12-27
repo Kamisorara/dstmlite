@@ -1,5 +1,8 @@
 #import "PackViewController.h"
 
+#import "AccountViewController.h"
+#import "RoomViewController.h"
+
 #import "ModsViewController.h"
 
 #import "LauncherPaths.h"

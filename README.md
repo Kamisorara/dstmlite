@@ -69,6 +69,18 @@ dstmlite.app
 
 ## 构建
 
+### 本地预检
+
+推送前先运行：
+
+```bash
+python .github/scripts/precheck.py
+```
+
+它会检查 Python 测试、C/ObjC 语法、指针类型、plist 结构和空白错误。
+Windows 使用本地 stub 头文件；macOS 会优先使用真实 iOS SDK。预检不能完全
+替代 CI，真实链接、签名和 API 完整性仍以 macOS 构建为准。
+
 ### 启动器 App
 
 ```bash
