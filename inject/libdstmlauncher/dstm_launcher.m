@@ -481,7 +481,7 @@ static DSTMPanelController *gPanelController = nil;
         [types addObject:packType];
     }
     if (types.count == 0) {
-        [types addObject:[UTType data]];
+        [types addObject:[UTType typeWithIdentifier:@"public.data"]];
     }
     self.picker = [[UIDocumentPickerViewController alloc]
         initForOpeningContentTypes:types asCopy:NO];

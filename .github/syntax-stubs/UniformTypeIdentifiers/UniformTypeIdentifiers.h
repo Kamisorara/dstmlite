@@ -6,7 +6,6 @@
 + (nullable instancetype)typeWithIdentifier:(NSString *)identifier;
 + (nullable instancetype)typeWithFilenameExtension:(NSString *)extension;
 + (nullable instancetype)typeWithMIMEType:(NSString *)mime;
-+ (instancetype)data;
 @property(readonly) NSString *identifier;
 @end
 

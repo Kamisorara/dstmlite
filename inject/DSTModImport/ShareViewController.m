@@ -76,7 +76,7 @@ static NSString *const kDSTMInboxDirectory = @"Inbox";
         return;
     }
 
-    [provider loadItemForTypeIdentifier:[UTType data].identifier
+    [provider loadItemForTypeIdentifier:[UTType typeWithIdentifier:@"public.data"].identifier
                               options:nil
                         completionHandler:^(id item, NSError *error) {
                             if ([item isKindOfClass:[NSURL class]]) {
