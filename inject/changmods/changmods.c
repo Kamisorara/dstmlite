@@ -66,8 +66,9 @@ static void mkdir_p(const char *path) {
  * directory instead of failing to start.
  */
 static bool app_group_root(char *out, size_t out_size) {
+    Class managerClass = objc_getClass("NSFileManager");
     id manager = ((id (*)(id, SEL))objc_msgSend)(
-        objc_getClass("NSFileManager"),
+        (id)managerClass,
         sel_registerName("defaultManager"));
     if (manager == nil) {
         return false;

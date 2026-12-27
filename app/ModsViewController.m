@@ -160,7 +160,7 @@
                 options:0
                 error:nil]) {
             if ([child URLByAppendingPathComponent:@"modinfo.lua"]
-                    checkResourceIsReachableAndReturnError:nil) {
+                    checkResourceIsReachableAndReturnError:nil]) {
                 modDirectory = child;
                 modInfo = [child URLByAppendingPathComponent:@"modinfo.lua"];
                 break;
@@ -222,7 +222,7 @@
             includingPropertiesForKeys:nil
             options:0
             error:nil]) {
-        if (!child.lastPathComponent.hasPrefix(".") &&
+        if (![[child lastPathComponent] hasPrefix:@"."] &&
             [[child URLByAppendingPathComponent:@"modinfo.lua"]
                 checkResourceIsReachableAndReturnError:nil]) {
             [mods addObject:child];
