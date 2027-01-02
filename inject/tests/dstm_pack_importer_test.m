@@ -87,11 +87,13 @@ int main(void) {
         NSData *scripts = [@"scripts" dataUsingEncoding:NSUTF8StringEncoding];
         NSData *fonts = [@"fonts" dataUsingEncoding:NSUTF8StringEncoding];
         NSData *shaders = [@"shaders" dataUsingEncoding:NSUTF8StringEncoding];
+        NSData *caveTile = [@"cave" dataUsingEncoding:NSUTF8StringEncoding];
+        NSData *fmodBank = [@"fmod" dataUsingEncoding:NSUTF8StringEncoding];
         NSString *versionTxt = @"12345\n";
         NSData *versionData = [versionTxt dataUsingEncoding:NSUTF8StringEncoding];
         NSString *manifest = [NSString stringWithFormat:
             @"{\"format\":\"dstpack\",\"version\":1,\"build\":\"12345\","
-            "\"file_count\":6,\"files\":["
+            "\"file_count\":8,\"files\":["
             "{\"path\":\"anim/a.bin\",\"size\":%lu,\"sha256\":\"%@\"},"
             "{\"path\":\"images/b.bin\",\"size\":%lu,\"sha256\":\"%@\"},"
             "{\"path\":\"version.txt\",\"size\":%lu,\"sha256\":\"%@\"},"
@@ -100,13 +102,19 @@ int main(void) {
             "{\"path\":\"databundles/fonts.zip\",\"size\":%lu,"
             "\"sha256\":\"%@\"},"
             "{\"path\":\"databundles/shaders.zip\",\"size\":%lu,"
+            "\"sha256\":\"%@\"},"
+            "{\"path\":\"levels/tiles/cave.tex\",\"size\":%lu,"
+            "\"sha256\":\"%@\"},"
+            "{\"path\":\"sound/dontstarve.fev\",\"size\":%lu,"
             "\"sha256\":\"%@\"}]}",
             (unsigned long)a.length, Sha256Hex(a),
             (unsigned long)b.length, Sha256Hex(b),
             (unsigned long)versionData.length, Sha256Hex(versionData),
             (unsigned long)scripts.length, Sha256Hex(scripts),
             (unsigned long)fonts.length, Sha256Hex(fonts),
-            (unsigned long)shaders.length, Sha256Hex(shaders)];
+            (unsigned long)shaders.length, Sha256Hex(shaders),
+            (unsigned long)caveTile.length, Sha256Hex(caveTile),
+            (unsigned long)fmodBank.length, Sha256Hex(fmodBank)];
         NSString *summary = nil;
         NSError *error = nil;
         NSDictionary *version;
@@ -130,9 +138,13 @@ int main(void) {
             {"databundles/fonts.zip", fonts.bytes, fonts.length, false, false},
             {"databundles/shaders.zip", shaders.bytes, shaders.length,
              false, false},
+            {"levels/tiles/cave.tex", caveTile.bytes, caveTile.length,
+             false, false},
+            {"sound/dontstarve.fev", fmodBank.bytes, fmodBank.length,
+             false, false},
         };
         NSString *packPath = [root stringByAppendingPathComponent:@"media.dstpack"];
-        test_build_zip(packPath.fileSystemRepresentation, entries, 7, false);
+        test_build_zip(packPath.fileSystemRepresentation, entries, 9, false);
 
         RunImport(packPath, dataRoot, stateDir, &summary, &error);
         AssertNoError(error);
@@ -150,6 +162,12 @@ int main(void) {
         assert(![fm fileExistsAtPath:
             [dataRoot stringByAppendingPathComponent:
                 @"databundles/shaders.zip"]]);
+        assert([fm fileExistsAtPath:
+            [dataRoot stringByAppendingPathComponent:
+                @"levels/tiles/cave.tex"]]);
+        assert([fm fileExistsAtPath:
+            [dataRoot stringByAppendingPathComponent:
+                @"sound/dontstarve.fev"]]);
         assert(![fm fileExistsAtPath:
             [dataRoot stringByAppendingPathComponent:@"manifest.json"]]);
         assert([[NSData dataWithContentsOfFile:
