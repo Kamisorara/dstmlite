@@ -73,7 +73,7 @@ int main(void) {
         memset(decoded, 0, sizeof(decoded));
         assert(vfs_decode(fd, decoded, 7) == 7);
         assert(strncmp(decoded, "deflate", 7) == 0);
-        assert(close(fd) == 0);
+        assert(my_close(fd) == 0);
         assert(vfs_stream(fd) == NULL);
     }
 
