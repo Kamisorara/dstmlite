@@ -369,13 +369,11 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
     NSString *summary = nil;
     BOOL scoped = [url startAccessingSecurityScopedResource];
 
-    stats.phase = @"hash";
-    packSha = Sha256OfFile(packPath, stats, progress, &error);
+    // Skip the whole-file SHA-256: per-entry manifest checks already cover
+    // integrity, and hashing a multi-GB pack adds minutes on device storage.
     stats.phase = @"extract";
     stats.bytesDone = 0;
-    if (packSha == nil) {
-        goto finish;
-    }
+    packSha = url.lastPathComponent ?: @"";
     zip = dstm_zip_open(packPath.fileSystemRepresentation, zerr, sizeof(zerr));
     if (zip == NULL) {
         error = PackError(3, [NSString stringWithFormat:
