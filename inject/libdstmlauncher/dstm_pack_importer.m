@@ -501,6 +501,22 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
         goto finish;
     }
 
+    /* The engine's data root is the sandbox directory once it exists, so it
+     * must contain the platform bundles (scripts.zip, shaders.zip, ...) as
+     * well; otherwise the engine sees a databundles tree without scripts and
+     * refuses to mount its own script set. Copy the IPA's bundle directory
+     * over after the media extraction. */
+    NSString *bundleData = [[[NSBundle mainBundle] bundlePath]
+        stringByAppendingPathComponent:@"data/databundles"];
+    if ([fm fileExistsAtPath:bundleData]) {
+        [fm removeItemAtPath:
+            [dataPath stringByAppendingPathComponent:@"databundles"]
+            error:nil];
+        [fm copyItemAtPath:bundleData
+                    toPath:[dataPath stringByAppendingPathComponent:@"databundles"]
+                    error:nil];
+    }
+
     WriteVersionState(stateDir, pcVersion, url.lastPathComponent ?: @"",
                       packSha, IsoTimestamp());
     summary = [NSString stringWithFormat:@"已导入 %lu 个文件（%@）",
