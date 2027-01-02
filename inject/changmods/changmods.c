@@ -496,6 +496,11 @@ static void vfs_mount(const char *pack_path) {
     qsort(g_pack_entries, used, sizeof(*g_pack_entries), vfs_compare_entries);
 }
 
+static const char *active_pack_override(void) {
+    const char *override = getenv("DSTMLITE_ACTIVE_PACK");
+    return override != NULL && override[0] != '\0' ? override : NULL;
+}
+
 static bool vfs_has_file(const char *name) {
     return vfs_find_entry(name) != NULL;
 }
@@ -1146,6 +1151,7 @@ static void changmods_init(void) {
     }
 
     if (app_group_root(shared_root, sizeof(shared_root))) {
+        const char *pack_override = active_pack_override();
         n = snprintf(g_mods_root, sizeof(g_mods_root),
                      "%s/DoNotStarveTogether/mods", shared_root);
         if (n > 0 && (size_t)n < sizeof(g_mods_root)) {
@@ -1156,8 +1162,13 @@ static void changmods_init(void) {
         n = snprintf(g_data_root, sizeof(g_data_root), "%s/data", shared_root);
         if (n > 0 && (size_t)n < sizeof(g_data_root)) {
             g_data_root_len = (size_t)n;
-            snprintf(g_pack_path, sizeof(g_pack_path), "%s%s", shared_root,
-                     PACK_SUBPATH);
+            if (pack_override == NULL) {
+                snprintf(g_pack_path, sizeof(g_pack_path), "%s%s",
+                         shared_root, PACK_SUBPATH);
+            } else {
+                snprintf(g_pack_path, sizeof(g_pack_path), "%s",
+                         pack_override);
+            }
             vfs_mount(g_pack_path);
         }
         return;
@@ -1166,6 +1177,7 @@ static void changmods_init(void) {
     if (home == NULL || home[0] == '\0') {
         return;
     }
+    const char *pack_override = active_pack_override();
     n = snprintf(g_mods_root, sizeof(g_mods_root), "%s%s", home, MODS_SUBPATH);
     if (n > 0 && (size_t)n < sizeof(g_mods_root)) {
         g_mods_root_len = (size_t)n;
@@ -1175,9 +1187,14 @@ static void changmods_init(void) {
     n = snprintf(g_data_root, sizeof(g_data_root), "%s%s", home, DATA_SUBPATH);
     if (n > 0 && (size_t)n < sizeof(g_data_root)) {
         g_data_root_len = (size_t)n;
-        n = snprintf(g_pack_path, sizeof(g_pack_path), "%s%s", home,
-                     PACK_SUBPATH);
-        if (n > 0 && (size_t)n < sizeof(g_pack_path)) {
+        if (pack_override == NULL) {
+            n = snprintf(g_pack_path, sizeof(g_pack_path), "%s%s", home,
+                         PACK_SUBPATH);
+            if (n > 0 && (size_t)n < sizeof(g_pack_path)) {
+                vfs_mount(g_pack_path);
+            }
+        } else {
+            snprintf(g_pack_path, sizeof(g_pack_path), "%s", pack_override);
             vfs_mount(g_pack_path);
         }
     }

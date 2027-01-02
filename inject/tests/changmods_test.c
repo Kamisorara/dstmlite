@@ -48,6 +48,7 @@ int main(void) {
     mkdir_p(pack_path);
     snprintf(pack_path, sizeof(pack_path), "%s/packs/active.dstpack", home);
     test_build_zip(pack_path, pack_entries, 3, false);
+    assert(setenv("DSTMLITE_ACTIVE_PACK", pack_path, 1) == 0);
     changmods_init();
 
     assert(g_mods_root_len > 0);
