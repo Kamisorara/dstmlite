@@ -228,10 +228,8 @@ static bool IsSkippedPlatformBundle(const char *name) {
 }
 
 + (NSURL *)launcherDataRoot {
-    NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(
-        NSDocumentDirectory, NSUserDomainMask, YES);
-    NSString *documents = paths.firstObject ?: NSTemporaryDirectory();
-    NSURL *root = [self launcherDataRootWithDocumentsPath:documents];
+    NSURL *root = [[self sharedContainer]
+        URLByAppendingPathComponent:@"data" isDirectory:YES];
     [[NSFileManager defaultManager] createDirectoryAtURL:root
                              withIntermediateDirectories:YES
                                               attributes:nil

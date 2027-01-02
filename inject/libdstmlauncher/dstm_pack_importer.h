@@ -27,7 +27,8 @@ typedef void (^DSTMPackImportCompletionBlock)(NSString * _Nullable summary,
 @interface DSTMPackImporter : NSObject
 
 /*
- * The launcher's writable media root. ChangMods redirects engine-relative
+ * The launcher's writable media root. It prefers the shared app-group
+ * container and falls back to Documents. ChangMods redirects engine-relative
  * requests such as databundles/..., scripts/... and sound/... to this tree.
  */
 + (NSURL *)launcherDataRoot;
