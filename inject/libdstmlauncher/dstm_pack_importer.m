@@ -397,6 +397,9 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
         return error ?: PackError(3, @"无法读取资源包");
     }
     [fm removeItemAtPath:destination error:nil];
+    if (![fm createFileAtPath:destination contents:nil attributes:nil]) {
+        return PackError(4, @"无法创建沙盒资源包文件");
+    }
     destinationHandle = [NSFileHandle fileHandleForWritingAtPath:destination];
     if (destinationHandle == nil) {
         return PackError(4, @"无法创建沙盒资源包文件");
