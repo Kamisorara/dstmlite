@@ -444,6 +444,11 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
 
     stats.phase = @"copy";
     packPath = packPath ?: @"";
+    {
+        NSDictionary *attributes = [fm attributesOfItemAtPath:packPath
+                                                        error:nil];
+        stats.bytesTotal = [attributes[NSFileSize] unsignedLongLongValue];
+    }
     zip = dstm_zip_open(packPath.fileSystemRepresentation, zerr, sizeof(zerr));
     if (zip == NULL) {
         error = PackError(3, [NSString stringWithFormat:
@@ -546,6 +551,7 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
                             error:nil];
     stats.filesDone = filesTotal;
     stats.bytesDone = bytesTotal;
+    stats.bytesTotal = bytesTotal;
     if (progress != nil) {
         progress(stats);
     }
