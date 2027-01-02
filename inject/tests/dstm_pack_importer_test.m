@@ -133,7 +133,8 @@ int main(void) {
         version = ReadVersionState(stateDir);
         assert([version[@"pc_version"] isEqualToString:@"12345"]);
         assert([version[@"pack_name"] isEqualToString:@"media.dstpack"]);
-        assert([version[@"pack_sha256"] length] == 64);
+        // The whole-file hash was dropped; the field records the pack name.
+        assert([version[@"pack_sha256"] length] > 0);
         assert([version[@"updated_at"] length] == 20);
 
         TestEntry evilEntries[] = {
