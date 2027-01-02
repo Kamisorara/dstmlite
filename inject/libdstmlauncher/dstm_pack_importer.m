@@ -93,6 +93,24 @@ static void WriteVersionState(NSString *stateDir,
                error:nil];
 }
 
+static void WriteImportLog(NSString *stateDir,
+                           NSString *packName,
+                           NSString *dataRoot,
+                           BOOL success,
+                           NSString *message) {
+    NSString *line = [NSString stringWithFormat:
+        @"%@ | result=%@ | pack=%@ | root=%@ | %@\n",
+        IsoTimestamp(),
+        success ? @"ok" : @"failed",
+        packName ?: @"",
+        dataRoot ?: @"",
+        message ?: @""];
+    [line writeToFile:[stateDir stringByAppendingPathComponent:@"last_import.txt"]
+          atomically:YES
+            encoding:NSUTF8StringEncoding
+               error:nil];
+}
+
 #pragma mark - Progress plumbing
 
 @interface DSTMPackImportStats ()
@@ -554,6 +572,18 @@ static bool IsSkippedPlatformBundle(const char *name) {
                                   to:[dataPath stringByAppendingPathComponent:
                                           @"databundles"]];
 
+    for (NSString *required in @[
+        @"levels/tiles/cave.tex",
+        @"sound/dontstarve.fev",
+    ]) {
+        if (![fm fileExistsAtPath:
+                [dataPath stringByAppendingPathComponent:required]]) {
+            error = PackError(5, [NSString stringWithFormat:
+                @"导入校验失败：缺少 %@", required]);
+            goto finish;
+        }
+    }
+
     WriteVersionState(stateDir, pcVersion, url.lastPathComponent ?: @"",
                       packSha, IsoTimestamp());
     summary = [NSString stringWithFormat:@"已导入 %lu 个文件（%@）",
@@ -568,6 +598,8 @@ finish:
     if (scoped) {
         [url stopAccessingSecurityScopedResource];
     }
+    WriteImportLog(stateDir, url.lastPathComponent, dataPath, error == nil,
+                   error.localizedDescription ?: summary);
     completion(summary, error);
 }
 

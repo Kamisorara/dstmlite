@@ -38,6 +38,8 @@ static char g_mods_root[MAX_PATH];
 static size_t g_mods_root_len;
 static char g_data_root[MAX_PATH];
 static size_t g_data_root_len;
+static char g_engine_root[MAX_PATH];
+static size_t g_engine_root_len;
 
 /* ------------------------------------------------------------------ */
 /* path helpers                                                        */
@@ -93,6 +95,57 @@ static bool app_group_root(char *out, size_t out_size) {
 }
 
 /*
+ * LiveContainer resolves the engine's FULLPATH next to the copied .app. The
+ * engine sometimes hands this absolute root back to libc, so it must be
+ * rewritten along with the relative resource names.
+ */
+static bool engine_bundle_data_root(char *out, size_t out_size) {
+    const char *override = getenv("DSTMLITE_ENGINE_DATA_ROOT");
+    CFBundleRef bundle;
+    CFURLRef bundleURL;
+    CFURLRef parentURL;
+    CFURLRef dataURL;
+    CFStringRef path;
+
+    if (override != NULL && override[0] != '\0') {
+        int n = snprintf(out, out_size, "%s", override);
+        return n > 0 && (size_t)n < out_size;
+    }
+
+    bundle = CFBundleGetMainBundle();
+    if (bundle == NULL) {
+        return false;
+    }
+    bundleURL = CFBundleCopyBundleURL(bundle);
+    if (bundleURL == NULL) {
+        return false;
+    }
+    parentURL = CFURLCreateCopyDeletingLastPathComponent(NULL, bundleURL);
+    CFRelease(bundleURL);
+    if (parentURL == NULL) {
+        return false;
+    }
+    dataURL = CFURLCreateCopyAppendingPathComponent(NULL, parentURL,
+                                                    CFSTR("data"), true);
+    CFRelease(parentURL);
+    if (dataURL == NULL) {
+        return false;
+    }
+    path = CFURLCopyFileSystemPath(dataURL, kCFURLPOSIXPathStyle);
+    CFRelease(dataURL);
+    if (path == NULL ||
+        !CFStringGetCString(path, out, (CFIndex)out_size,
+                            kCFStringEncodingUTF8)) {
+        if (path != NULL) {
+            CFRelease(path);
+        }
+        return false;
+    }
+    CFRelease(path);
+    return strlen(out) > 0;
+}
+
+/*
  * Return true when `path` points at the game's mod directory.
  * Matches "scripts/mods", "../mods" and bare "mods" prefixes.
  */
@@ -119,6 +172,11 @@ static bool is_mod_path(const char *path) {
 static bool is_resource_path(const char *path) {
     if (path == NULL || g_data_root_len == 0) {
         return false;
+    }
+    if (g_engine_root_len > 0 &&
+        (strcmp(path, g_engine_root) == 0 ||
+         strncmp(path, g_engine_root, g_engine_root_len) == 0)) {
+        return true;
     }
     if (strcmp(path, "data") == 0) {
         return true;
@@ -167,6 +225,14 @@ static const char *mod_suffix(const char *path) {
 }
 
 static const char *resource_suffix(const char *path) {
+    if (g_engine_root_len > 0) {
+        if (strcmp(path, g_engine_root) == 0) {
+            return "";
+        }
+        if (strncmp(path, g_engine_root, g_engine_root_len) == 0) {
+            return path + g_engine_root_len;
+        }
+    }
     if (strcmp(path, "data") == 0) {
         return "";
     }
@@ -463,6 +529,14 @@ static void changmods_init(void) {
     const char *home = getenv("HOME");
     int n;
     char shared_root[MAX_PATH];
+    char engine_root[MAX_PATH];
+
+    if (engine_bundle_data_root(engine_root, sizeof(engine_root))) {
+        n = snprintf(g_engine_root, sizeof(g_engine_root), "%s", engine_root);
+        if (n > 0 && (size_t)n < sizeof(g_engine_root)) {
+            g_engine_root_len = (size_t)n;
+        }
+    }
 
     if (app_group_root(shared_root, sizeof(shared_root))) {
         n = snprintf(g_mods_root, sizeof(g_mods_root),

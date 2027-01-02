@@ -25,10 +25,13 @@ static void assert_same(const char *actual, const char *expected) {
 int main(void) {
     char home_template[] = "/tmp/dstmlite-changmods-XXXXXX";
     char *home = mkdtemp(home_template);
+    char engine_root[MAX_PATH];
     char expected[MAX_PATH];
     char *path;
 
     assert(home != NULL);
+    snprintf(engine_root, sizeof(engine_root), "%s/engine-data", home);
+    assert(setenv("DSTMLITE_ENGINE_DATA_ROOT", engine_root, 1) == 0);
     assert(setenv("HOME", home, 1) == 0);
     changmods_init();
 
@@ -62,6 +65,13 @@ int main(void) {
              g_data_root);
     write_file(expected, "fmod");
     path = rewrite_resource_path("sound/dontstarve.fev");
+    assert_same(path, expected);
+    free(path);
+
+    snprintf(engine_root, sizeof(engine_root), "%s/engine-data/sound/dontstarve.fev",
+             home);
+    path = rewrite_resource_path(engine_root);
+    snprintf(expected, sizeof(expected), "%s/sound/dontstarve.fev", g_data_root);
     assert_same(path, expected);
     free(path);
 
