@@ -161,6 +161,7 @@ static bool UnsafePackEntryName(const char *name) {
 @property(nonatomic, assign) NSUInteger filesTotal;
 @property(nonatomic, assign) unsigned long long bytesDone;
 @property(nonatomic, assign) unsigned long long bytesTotal;
+@property(nonatomic, assign) unsigned long long compressedBytesTotal;
 @property(nonatomic, copy) NSString *phase;
 - (void)addBytes:(unsigned long long)bytes;
 @end
@@ -172,8 +173,12 @@ static bool UnsafePackEntryName(const char *name) {
 }
 
 - (NSString *)statusText {
-    double fraction = _bytesTotal > 0
-        ? (double)_bytesDone / (double)_bytesTotal
+    double denominator = [_phase isEqualToString:@"copy"] &&
+                                 _compressedBytesTotal > 0
+                             ? (double)_compressedBytesTotal
+                             : (double)_bytesTotal;
+    double fraction = denominator > 0
+        ? (double)_bytesDone / denominator
         : 0.0;
     if ([_phase isEqualToString:@"hash"]) {
         return [NSString stringWithFormat:@"校验中（%.0f%%）",
@@ -449,6 +454,7 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
                                                         error:nil];
         stats.bytesTotal = [attributes[NSFileSize] unsignedLongLongValue];
     }
+    stats.compressedBytesTotal = stats.bytesTotal;
     zip = dstm_zip_open(packPath.fileSystemRepresentation, zerr, sizeof(zerr));
     if (zip == NULL) {
         error = PackError(3, [NSString stringWithFormat:

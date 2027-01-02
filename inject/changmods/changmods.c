@@ -546,6 +546,11 @@ static int vfs_open_entry(const dstm_zip_entry *entry) {
     size_t slot = MAX_VFS_STREAMS;
 
     pthread_mutex_lock(&g_vfs_lock);
+    if (dstm_zip_prime_entry(g_pack, entry) != 0) {
+        pthread_mutex_unlock(&g_vfs_lock);
+        errno = EIO;
+        return -1;
+    }
     for (size_t i = 0; i < MAX_VFS_STREAMS; i++) {
         if (g_streams[i].fd < 0) {
             slot = i;

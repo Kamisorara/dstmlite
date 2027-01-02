@@ -44,6 +44,12 @@ const dstm_zip_entry *dstm_zip_entry_at(const dstm_zip *zip, size_t index);
 long dstm_zip_find(const dstm_zip *zip, const char *name);
 
 /*
+ * Resolve one entry's compressed-payload offset on first use. Opening a large
+ * archive must not seek through every local header up front.
+ */
+int dstm_zip_prime_entry(dstm_zip *zip, const dstm_zip_entry *entry);
+
+/*
  * Read one entry into a malloc'd buffer. The caller frees the buffer with
  * free(). Inline reads are capped at DSTM_ZIP_MAX_INLINE_BYTES.
  */

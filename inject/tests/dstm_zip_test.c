@@ -64,8 +64,13 @@ int main(void) {
     assert(entry != NULL);
     assert(entry->uncompressed_size == sizeof(a) - 1);
     assert(entry->method == 0);
+    assert(entry->data_offset == 0);
+    assert(dstm_zip_prime_entry(zip, entry) == 0);
+    assert(entry->data_offset > 0);
     entry = dstm_zip_entry_at(zip, 2);
     assert(entry->method == 8);
+    assert(dstm_zip_prime_entry(zip, entry) == 0);
+    assert(entry->data_offset > 0);
 
     uint8_t *data = NULL;
     uint64_t len = 0;
