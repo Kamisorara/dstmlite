@@ -114,13 +114,7 @@ int main(void) {
     assert_same(path, expected);
     free(path);
 
-    snprintf(expected, sizeof(expected), "%s/scripts", g_data_root);
-    mkdir_p(expected);
-    snprintf(expected, sizeof(expected), "%s/scripts/main.lua", g_data_root);
-    write_file(expected, "return");
-    path = rewrite_resource_path("scripts/main.lua");
-    assert_same(path, expected);
-    free(path);
+    assert(rewrite_resource_path("scripts/main.lua") == NULL);
 
     snprintf(expected, sizeof(expected), "%s/example/modinfo.lua",
              g_mods_root);
