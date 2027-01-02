@@ -186,7 +186,8 @@ int main(void) {
         assert(error != nil);
         assert(![fm fileExistsAtPath:
             [root stringByAppendingPathComponent:@"evil.txt"]]);
-        assert([fm fileExistsAtPath:
+        assert([fm fileExistsAtPath:activePath]);
+        assert(![fm fileExistsAtPath:
             [dataRoot stringByAppendingPathComponent:@"anim/a.bin"]]);
 
         TestEntry plainEntries[] = {
