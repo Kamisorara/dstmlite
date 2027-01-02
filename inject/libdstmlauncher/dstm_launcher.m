@@ -460,9 +460,6 @@ static DSTMPanelController *gPanelController = nil;
 
 - (void)presentPackPicker {
     UIViewController *top;
-    NSMutableArray<UTType *> *types;
-    UTType *zipType;
-    UTType *packType;
 
     if (self.importing) {
         return;
@@ -472,20 +469,9 @@ static DSTMPanelController *gPanelController = nil;
         DSTMShowOverlay(@"无法打开文件选择器");
         return;
     }
-    types = [NSMutableArray array];
-    zipType = [UTType typeWithIdentifier:@"public.zip-archive"];
-    packType = [UTType typeWithFilenameExtension:@"dstpack"];
-    if (zipType != nil) {
-        [types addObject:zipType];
-    }
-    if (packType != nil) {
-        [types addObject:packType];
-    }
-    if (types.count == 0) {
-        [types addObject:[UTType typeWithIdentifier:@"public.data"]];
-    }
     self.picker = [[UIDocumentPickerViewController alloc]
-        initForOpeningContentTypes:types asCopy:NO];
+        initWithDocumentTypes:@[ @"public.zip-archive" ]
+                       inMode:UIDocumentPickerModeImport];
     self.picker.allowsMultipleSelection = NO;
     self.picker.delegate = self;
     if (self.pickerWindow == nil) {
