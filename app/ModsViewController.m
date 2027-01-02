@@ -88,11 +88,11 @@
     if (self.importing) {
         return;
     }
-    UTType *zip = [UTType typeWithMIMEType:@"application/zip"];
     UIDocumentPickerViewController *picker =
-        [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ zip ]
-                                                                    asCopy:NO];
+        [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[ @"public.zip-archive" ]
+                                                               inMode:UIDocumentPickerModeImport];
     picker.delegate = self;
+    picker.allowsMultipleSelection = NO;
     [self presentViewController:picker animated:YES completion:nil];
 }
 

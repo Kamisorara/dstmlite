@@ -245,14 +245,9 @@ static NSString *const kDSTMPackType = @"com.dstmlite.dstpack";
         return;
     }
 
-    UTType *type = [UTType typeWithIdentifier:kDSTMPackType];
-    if (type == nil) {
-        type = [UTType typeWithFilenameExtension:@"zip"];
-    }
-
     UIDocumentPickerViewController *picker =
-        [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[ type ]
-                                                                    asCopy:NO];
+        [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[ @"public.zip-archive", @"com.dstmlite.dstpack" ]
+                                                               inMode:UIDocumentPickerModeImport];
     picker.delegate = self;
     picker.allowsMultipleSelection = NO;
     [self presentViewController:picker animated:YES completion:nil];

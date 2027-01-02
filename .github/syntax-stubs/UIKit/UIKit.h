@@ -34,6 +34,7 @@ typedef struct NSDirectionalEdgeInsets { CGFloat top, leading, bottom, trailing;
 #define UITableViewCellStyleSubtitle 1
 #define UITableViewCellAccessoryNone 0
 #define UITableViewCellAccessoryCheckmark 3
+#define UIDocumentPickerModeImport 0
 #define UIKeyboardTypeURL 3
 #define UIKeyboardTypeNumberPad 4
 #define UIAlertActionStyleDefault 0
@@ -325,6 +326,7 @@ int UIApplicationMain(int argc, char *argv[], NSString *principalClassName, NSSt
 
 @interface UIDocumentPickerViewController : UIViewController
 - (instancetype)initForOpeningContentTypes:(NSArray<UTType *> *)types asCopy:(BOOL)copy;
+- (instancetype)initWithDocumentTypes:(NSArray<NSString *> *)types inMode:(NSUInteger)mode;
 @property(nonatomic, weak) id<UIDocumentPickerDelegate> delegate;
 @property(nonatomic) BOOL allowsMultipleSelection;
 @end
