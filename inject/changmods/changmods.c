@@ -132,6 +132,20 @@ static bool is_resource_path(const char *path) {
     if (strncmp(path, "../data/", 8) == 0) {
         return true;
     }
+
+    /* The engine resolves data-relative names against its own FULLPATH.
+     * Interpose those names directly so the imported pack can live in the
+     * launcher's writable container while the bundle stays read-only. */
+    static const char *const kResourcePrefixes[] = {
+        "anim/", "bigportraits/", "databundles/", "fx/", "images/",
+        "levels/", "minimap/", "movies/", "scripts/", "sound/",
+    };
+    for (size_t i = 0; i < sizeof(kResourcePrefixes) / sizeof(*kResourcePrefixes); i++) {
+        if (strncmp(path, kResourcePrefixes[i],
+                    strlen(kResourcePrefixes[i])) == 0) {
+            return true;
+        }
+    }
     return false;
 }
 
@@ -164,6 +178,18 @@ static const char *resource_suffix(const char *path) {
     }
     if (strncmp(path, "../data/", 8) == 0) {
         return path + 8;
+    }
+
+    /* Engine resource names are already relative to the data root. */
+    static const char *const kResourcePrefixes[] = {
+        "anim/", "bigportraits/", "databundles/", "fx/", "images/",
+        "levels/", "minimap/", "movies/", "scripts/", "sound/",
+    };
+    for (size_t i = 0; i < sizeof(kResourcePrefixes) / sizeof(*kResourcePrefixes); i++) {
+        if (strncmp(path, kResourcePrefixes[i],
+                    strlen(kResourcePrefixes[i])) == 0) {
+            return path;
+        }
     }
     return NULL;
 }
@@ -262,8 +288,13 @@ static char *rewrite_resource_path(const char *path) {
 }
 
 static char *rewrite_optional_path(const char *path) {
-    char *redirected = rewrite_resource_path(path);
-    return redirected != NULL ? redirected : rewrite_path(path);
+    /* Mod paths are launcher-owned even when a pack also contains scripts/.
+     * Check them before falling back to the additive media root. */
+    char *redirected = rewrite_path(path);
+    if (redirected != NULL) {
+        return redirected;
+    }
+    return rewrite_resource_path(path);
 }
 
 /* Entries the engine should never see, e.g. disabled mods kept on disk. */

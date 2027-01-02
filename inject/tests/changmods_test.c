@@ -56,6 +56,29 @@ int main(void) {
     assert_same(path, expected);
     free(path);
 
+    snprintf(expected, sizeof(expected), "%s/sound", g_data_root);
+    mkdir_p(expected);
+    snprintf(expected, sizeof(expected), "%s/sound/dontstarve.fev",
+             g_data_root);
+    write_file(expected, "fmod");
+    path = rewrite_resource_path("sound/dontstarve.fev");
+    assert_same(path, expected);
+    free(path);
+
+    snprintf(expected, sizeof(expected), "%s/scripts", g_data_root);
+    mkdir_p(expected);
+    snprintf(expected, sizeof(expected), "%s/scripts/main.lua", g_data_root);
+    write_file(expected, "return");
+    path = rewrite_resource_path("scripts/main.lua");
+    assert_same(path, expected);
+    free(path);
+
+    snprintf(expected, sizeof(expected), "%s/example/modinfo.lua",
+             g_mods_root);
+    path = rewrite_optional_path("scripts/mods/example/modinfo.lua");
+    assert_same(path, expected);
+    free(path);
+
     assert(rewrite_resource_path("data/../secrets.txt") == NULL);
     assert(rewrite_resource_path("../data/databundles/images.zip/../ids.txt") == NULL);
 

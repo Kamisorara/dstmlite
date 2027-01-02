@@ -226,8 +226,11 @@ enum {
 - (BOOL)fileExistsAtPath:(NSString *)path;
 - (BOOL)moveItemAtURL:(NSURL *)srcURL toURL:(NSURL *)dstURL error:(NSError **)error;
 - (BOOL)copyItemAtURL:(NSURL *)srcURL toURL:(NSURL *)dstURL error:(NSError **)error;
+- (BOOL)copyItemAtPath:(NSString *)srcPath toPath:(NSString *)dstPath error:(NSError **)error;
 - (BOOL)removeItemAtURL:(NSURL *)url error:(NSError **)error;
+- (BOOL)removeItemAtPath:(NSString *)path error:(NSError **)error;
 - (nullable NSArray<NSURL *> *)contentsOfDirectoryAtURL:(NSURL *)url includingPropertiesForKeys:(nullable NSArray<NSString *> *)keys options:(NSUInteger)options error:(NSError **)error;
+- (nullable NSArray<NSString *> *)contentsOfDirectoryAtPath:(NSString *)path error:(NSError **)error;
 - (nullable NSURL *)containerURLForSecurityApplicationGroupIdentifier:(NSString *)identifier;
 @end
 
@@ -282,6 +285,7 @@ enum {
 
 @interface NSBundle : NSObject
 + (instancetype)mainBundle;
+@property(readonly, copy) NSString *bundlePath;
 @property(readonly, copy) NSString *bundleIdentifier;
 @end
 

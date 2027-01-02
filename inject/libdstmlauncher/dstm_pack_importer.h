@@ -27,15 +27,13 @@ typedef void (^DSTMPackImportCompletionBlock)(NSString * _Nullable summary,
 @interface DSTMPackImporter : NSObject
 
 /*
- * The engine's own data root on device: Documents/Applications/<bundle-id>/data
- * (the engine logs this as FULLPATH). Packs are extracted here so root-relative
- * requests such as databundles/... and levels/... resolve to PC content.
+ * The launcher's writable media root. ChangMods redirects engine-relative
+ * requests such as databundles/..., scripts/... and sound/... to this tree.
  */
-+ (NSURL *)engineDataRoot;
++ (NSURL *)launcherDataRoot;
 
 /// Composition hook used by tests; does not touch the filesystem.
-+ (NSURL *)engineDataRootWithDocumentsPath:(nullable NSString *)documentsPath
-                                  bundleID:(nullable NSString *)bundleID;
++ (NSURL *)launcherDataRootWithDocumentsPath:(nullable NSString *)documentsPath;
 
 /// Documents/dstpack inbox that is visible in Files and Finder.
 + (NSURL *)inboxDirectory;

@@ -84,17 +84,29 @@ int main(void) {
         NSString *stateDir = [root stringByAppendingPathComponent:@"state"];
         NSData *a = [@"AAA" dataUsingEncoding:NSUTF8StringEncoding];
         NSData *b = [@"BBBB" dataUsingEncoding:NSUTF8StringEncoding];
+        NSData *scripts = [@"scripts" dataUsingEncoding:NSUTF8StringEncoding];
+        NSData *fonts = [@"fonts" dataUsingEncoding:NSUTF8StringEncoding];
+        NSData *shaders = [@"shaders" dataUsingEncoding:NSUTF8StringEncoding];
         NSString *versionTxt = @"12345\n";
         NSData *versionData = [versionTxt dataUsingEncoding:NSUTF8StringEncoding];
         NSString *manifest = [NSString stringWithFormat:
             @"{\"format\":\"dstpack\",\"version\":1,\"build\":\"12345\","
-            "\"file_count\":3,\"files\":["
+            "\"file_count\":6,\"files\":["
             "{\"path\":\"anim/a.bin\",\"size\":%lu,\"sha256\":\"%@\"},"
             "{\"path\":\"images/b.bin\",\"size\":%lu,\"sha256\":\"%@\"},"
-            "{\"path\":\"version.txt\",\"size\":%lu,\"sha256\":\"%@\"}]}",
+            "{\"path\":\"version.txt\",\"size\":%lu,\"sha256\":\"%@\"},"
+            "{\"path\":\"databundles/scripts.zip\",\"size\":%lu,"
+            "\"sha256\":\"%@\"},"
+            "{\"path\":\"databundles/fonts.zip\",\"size\":%lu,"
+            "\"sha256\":\"%@\"},"
+            "{\"path\":\"databundles/shaders.zip\",\"size\":%lu,"
+            "\"sha256\":\"%@\"}]}",
             (unsigned long)a.length, Sha256Hex(a),
             (unsigned long)b.length, Sha256Hex(b),
-            (unsigned long)versionData.length, Sha256Hex(versionData)];
+            (unsigned long)versionData.length, Sha256Hex(versionData),
+            (unsigned long)scripts.length, Sha256Hex(scripts),
+            (unsigned long)fonts.length, Sha256Hex(fonts),
+            (unsigned long)shaders.length, Sha256Hex(shaders)];
         NSString *summary = nil;
         NSError *error = nil;
         NSDictionary *version;
@@ -113,9 +125,14 @@ int main(void) {
              strlen(versionTxt.UTF8String), false, false},
             {"anim/a.bin", a.bytes, a.length, false, false},
             {"images/b.bin", b.bytes, b.length, false, false},
+            {"databundles/scripts.zip", scripts.bytes, scripts.length,
+             false, false},
+            {"databundles/fonts.zip", fonts.bytes, fonts.length, false, false},
+            {"databundles/shaders.zip", shaders.bytes, shaders.length,
+             false, false},
         };
         NSString *packPath = [root stringByAppendingPathComponent:@"media.dstpack"];
-        test_build_zip(packPath.fileSystemRepresentation, entries, 4, false);
+        test_build_zip(packPath.fileSystemRepresentation, entries, 7, false);
 
         RunImport(packPath, dataRoot, stateDir, &summary, &error);
         AssertNoError(error);
@@ -124,6 +141,15 @@ int main(void) {
             [dataRoot stringByAppendingPathComponent:@"anim/a.bin"]]);
         assert([fm fileExistsAtPath:
             [dataRoot stringByAppendingPathComponent:@"images/b.bin"]]);
+        assert([fm fileExistsAtPath:
+            [dataRoot stringByAppendingPathComponent:
+                @"databundles/scripts.zip"]]);
+        assert([fm fileExistsAtPath:
+            [dataRoot stringByAppendingPathComponent:
+                @"databundles/fonts.zip"]]);
+        assert(![fm fileExistsAtPath:
+            [dataRoot stringByAppendingPathComponent:
+                @"databundles/shaders.zip"]]);
         assert(![fm fileExistsAtPath:
             [dataRoot stringByAppendingPathComponent:@"manifest.json"]]);
         assert([[NSData dataWithContentsOfFile:
@@ -165,13 +191,8 @@ int main(void) {
         assert([version[@"pc_version"] isEqualToString:@"12345"]);
 
         NSURL *engineRoot = [DSTMPackImporter
-            engineDataRootWithDocumentsPath:@"/tmp/docs"
-                                   bundleID:@"com.test.dst"];
-        assert([engineRoot.path hasSuffix:@"/Applications/com.test.dst/data"]);
-        NSURL *fallbackRoot = [DSTMPackImporter
-            engineDataRootWithDocumentsPath:@"/tmp/docs" bundleID:nil];
-        assert([fallbackRoot.path
-            hasSuffix:@"/Applications/dontstarvetogether/data"]);
+            launcherDataRootWithDocumentsPath:@"/tmp/docs"];
+        assert([engineRoot.path hasSuffix:@"/data"]);
 
         printf("pack importer tests passed\n");
     }

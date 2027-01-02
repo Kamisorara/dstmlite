@@ -161,7 +161,52 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
         [NSCharacterSet whitespaceAndNewlineCharacterSet]];
 }
 
+static bool IsSkippedPlatformBundle(const char *name) {
+    static const char *const kSkipped[] = {
+        "databundles/anim_dynamic.zip",
+        "databundles/hashes.txt",
+        "databundles/images.zip",
+        "databundles/klump.zip",
+        "databundles/shaders.zip",
+    };
+    for (size_t i = 0; i < sizeof(kSkipped) / sizeof(*kSkipped); i++) {
+        if (strcmp(name, kSkipped[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 @implementation DSTMPackImporter
+
+/*
+ * Fill gaps in a PC pack without replacing its platform-specific archives.
+ * A pack may provide scripts.zip, fonts.zip or bigportraits.zip; the IPA
+ * always owns the mobile aggregate and shader bundles.
+ */
++ (void)copyMissingBundleFilesFrom:(NSString *)sourcePath
+                                to:(NSString *)destinationPath {
+    NSFileManager *fm = [NSFileManager defaultManager];
+
+    if (![fm fileExistsAtPath:sourcePath]) {
+        return;
+    }
+    if (![fm createDirectoryAtPath:destinationPath
+       withIntermediateDirectories:YES
+                        attributes:nil
+                             error:nil]) {
+        return;
+    }
+    for (NSString *name in [fm contentsOfDirectoryAtPath:sourcePath
+                                                   error:nil]) {
+        NSString *source = [sourcePath stringByAppendingPathComponent:name];
+        NSString *destination =
+            [destinationPath stringByAppendingPathComponent:name];
+        if (![fm fileExistsAtPath:destination]) {
+            [fm copyItemAtPath:source toPath:destination error:nil];
+        }
+    }
+}
 
 + (NSURL *)sharedContainer {
     NSURL *container = [[NSFileManager defaultManager]
@@ -175,24 +220,18 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
     return [NSURL fileURLWithPath:documents isDirectory:YES];
 }
 
-+ (NSURL *)engineDataRootWithDocumentsPath:(NSString *)documentsPath
-                                  bundleID:(NSString *)bundleID {
++ (NSURL *)launcherDataRootWithDocumentsPath:(NSString *)documentsPath {
     NSURL *root = [NSURL fileURLWithPath:documentsPath ?: @""
                              isDirectory:YES];
-    root = [root URLByAppendingPathComponent:@"Applications" isDirectory:YES];
-    root = [root URLByAppendingPathComponent:bundleID ?: @"dontstarvetogether"
-                                isDirectory:YES];
     root = [root URLByAppendingPathComponent:@"data" isDirectory:YES];
     return root;
 }
 
-+ (NSURL *)engineDataRoot {
++ (NSURL *)launcherDataRoot {
     NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(
         NSDocumentDirectory, NSUserDomainMask, YES);
     NSString *documents = paths.firstObject ?: NSTemporaryDirectory();
-    NSURL *root = [self engineDataRootWithDocumentsPath:documents
-                                               bundleID:
-        [NSBundle mainBundle].bundleIdentifier];
+    NSURL *root = [self launcherDataRootWithDocumentsPath:documents];
     [[NSFileManager defaultManager] createDirectoryAtURL:root
                              withIntermediateDirectories:YES
                                               attributes:nil
@@ -233,7 +272,7 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
 + (void)importPendingInboxPacks:(DSTMPackProgressBlock)progress
                      completion:(void (^)(NSUInteger imported,
                                           NSUInteger failed))completion {
-    NSURL *dataRoot = [self engineDataRoot];
+    NSURL *dataRoot = [self launcherDataRoot];
     NSURL *shared = [self sharedContainer];
     NSString *stateDir = [shared.path
         stringByAppendingPathComponent:@"DoNotStarveTogether"];
@@ -280,7 +319,7 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
 + (void)importPackAtURL:(NSURL *)url
                progress:(DSTMPackProgressBlock)progress
              completion:(DSTMPackImportCompletionBlock)completion {
-    NSURL *dataRoot = [self engineDataRoot];
+    NSURL *dataRoot = [self launcherDataRoot];
     NSURL *shared = [self sharedContainer];
     NSString *stateDir = [shared.path
         stringByAppendingPathComponent:@"DoNotStarveTogether"];
@@ -337,7 +376,9 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
 
     for (size_t i = 0; i < dstm_zip_count(zip); i++) {
         const dstm_zip_entry *entry = dstm_zip_entry_at(zip, i);
-        if (entry->is_dir || strcmp(entry->name, kPackManifestName.UTF8String) == 0) {
+        if (entry->is_dir ||
+            strcmp(entry->name, kPackManifestName.UTF8String) == 0 ||
+            IsSkippedPlatformBundle(entry->name)) {
             continue;
         }
         filesTotal++;
@@ -408,8 +449,17 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
         pcVersion = @"0";
     }
 
-    /* Undo damage from older imports that extracted PC databundles into the
-     * sandbox: the engine must only see the IPA's platform bundle set here. */
+    if (pending != nil) {
+        for (size_t i = 0; i < dstm_zip_count(zip); i++) {
+            const dstm_zip_entry *entry = dstm_zip_entry_at(zip, i);
+            if (IsSkippedPlatformBundle(entry->name)) {
+                [pending removeObjectForKey:
+                    [NSString stringWithUTF8String:entry->name]];
+            }
+        }
+    }
+
+    /* Start clean so a newer pack cannot leave obsolete aggregate archives. */
     [fm removeItemAtPath:[dataPath stringByAppendingPathComponent:@"databundles"]
                    error:nil];
 
@@ -430,15 +480,10 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
         if (entry->is_dir || strcmp(entry->name, kPackManifestName.UTF8String) == 0) {
             continue;
         }
-        /* PC databundles shadow the IPA's platform-owned scripts.zip and
-         * shaders.zip when extracted into the sandbox data root: the engine
-         * then lists a databundles directory without scripts and refuses to
-         * boot. The mobile engine always runs its own bundle set, so skip
-         * every PC databundles entry here. */
-        if (strncmp(entry->name, "databundles/", 12) == 0) {
+        name = [NSString stringWithUTF8String:entry->name];
+        if (IsSkippedPlatformBundle(entry->name)) {
             continue;
         }
-        name = [NSString stringWithUTF8String:entry->name];
         if (expectedSha != nil) {
             NSString *sha = expectedSha[name];
             NSNumber *size = expectedSize[name];
@@ -502,21 +547,14 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
         goto finish;
     }
 
-    /* The engine's data root is the sandbox directory once it exists, so it
-     * must contain the platform bundles (scripts.zip, shaders.zip, ...) as
-     * well; otherwise the engine sees a databundles tree without scripts and
-     * refuses to mount its own script set. Copy the IPA's bundle directory
-     * over after the media extraction. */
+    /* Keep archives supplied by the pack, then fill only missing IPA-owned
+     * platform files. Copying the whole directory over would discard a
+     * pack-supplied scripts.zip. */
     bundleData = [[[NSBundle mainBundle] bundlePath]
         stringByAppendingPathComponent:@"data/databundles"];
-    if ([fm fileExistsAtPath:bundleData]) {
-        [fm removeItemAtPath:
-            [dataPath stringByAppendingPathComponent:@"databundles"]
-            error:nil];
-        [fm copyItemAtPath:bundleData
-                    toPath:[dataPath stringByAppendingPathComponent:@"databundles"]
-                    error:nil];
-    }
+    [self copyMissingBundleFilesFrom:bundleData
+                                  to:[dataPath stringByAppendingPathComponent:
+                                          @"databundles"]];
 
     WriteVersionState(stateDir, pcVersion, url.lastPathComponent ?: @"",
                       packSha, IsoTimestamp());
