@@ -320,6 +320,7 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
     NSMutableDictionary<NSString *, NSString *> *pending = nil;
     NSString *pcVersion = nil;
     NSString *summary = nil;
+    NSString *bundleData = nil;
     BOOL scoped = [url startAccessingSecurityScopedResource];
 
     // Skip the whole-file SHA-256: per-entry manifest checks already cover
@@ -506,7 +507,7 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
      * well; otherwise the engine sees a databundles tree without scripts and
      * refuses to mount its own script set. Copy the IPA's bundle directory
      * over after the media extraction. */
-    NSString *bundleData = [[[NSBundle mainBundle] bundlePath]
+    bundleData = [[[NSBundle mainBundle] bundlePath]
         stringByAppendingPathComponent:@"data/databundles"];
     if ([fm fileExistsAtPath:bundleData]) {
         [fm removeItemAtPath:
