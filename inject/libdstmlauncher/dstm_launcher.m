@@ -452,7 +452,7 @@ static DSTMPanelController *gPanelController = nil;
             version.packName, (unsigned long)roomCount];
     } else {
         title = @"DSTMLite · 未导入 PC 资源包";
-        detail = @"选择 .dstpack 或 zip 资源包后自动解包加载";
+        detail = @"选择 .dstpack 或 zip 资源包后直接挂载加载";
     }
     self.panel.titleLabel.text = title;
     self.panel.detailLabel.text = detail;

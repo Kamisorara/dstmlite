@@ -10,4 +10,8 @@ void exit(int status);
 int atoi(const char *text);
 char *mkdtemp(char *template);
 void arc4random_buf(void *buffer, size_t length);
+void qsort(void *base, size_t count, size_t size,
+           int (*compare)(const void *, const void *));
+void *bsearch(const void *key, const void *base, size_t count, size_t size,
+              int (*compare)(const void *, const void *));
 #endif

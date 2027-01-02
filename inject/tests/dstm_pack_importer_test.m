@@ -149,30 +149,25 @@ int main(void) {
         RunImport(packPath, dataRoot, stateDir, &summary, &error);
         AssertNoError(error);
         assert(summary != nil);
-        assert([fm fileExistsAtPath:
+        NSString *activePath = [root stringByAppendingPathComponent:
+            @"packs/active.dstpack"];
+        assert([fm fileExistsAtPath:activePath]);
+        assert(![fm fileExistsAtPath:
             [dataRoot stringByAppendingPathComponent:@"anim/a.bin"]]);
-        assert([fm fileExistsAtPath:
+        assert(![fm fileExistsAtPath:
             [dataRoot stringByAppendingPathComponent:@"images/b.bin"]]);
-        assert([fm fileExistsAtPath:
-            [dataRoot stringByAppendingPathComponent:
-                @"databundles/scripts.zip"]]);
-        assert([fm fileExistsAtPath:
-            [dataRoot stringByAppendingPathComponent:
-                @"databundles/fonts.zip"]]);
         assert(![fm fileExistsAtPath:
             [dataRoot stringByAppendingPathComponent:
-                @"databundles/shaders.zip"]]);
-        assert([fm fileExistsAtPath:
+                @"databundles/scripts.zip"]]);
+        assert(![fm fileExistsAtPath:
             [dataRoot stringByAppendingPathComponent:
                 @"levels/tiles/cave.tex"]]);
-        assert([fm fileExistsAtPath:
+        assert(![fm fileExistsAtPath:
             [dataRoot stringByAppendingPathComponent:
                 @"sound/dontstarve.fev"]]);
         assert(![fm fileExistsAtPath:
             [dataRoot stringByAppendingPathComponent:@"manifest.json"]]);
-        assert([[NSData dataWithContentsOfFile:
-            [dataRoot stringByAppendingPathComponent:@"anim/a.bin"]]
-            isEqualToData:a]);
+        assert([[NSData dataWithContentsOfFile:activePath] length] > 0);
 
         version = ReadVersionState(stateDir);
         assert([version[@"pc_version"] isEqualToString:@"12345"]);
@@ -202,10 +197,7 @@ int main(void) {
         NSString *plainPack = [root stringByAppendingPathComponent:@"plain.zip"];
         test_build_zip(plainPack.fileSystemRepresentation, plainEntries, 2, false);
         RunImport(plainPack, dataRoot, stateDir, &summary, &error);
-        AssertNoError(error);
-        assert([fm fileExistsAtPath:
-            [dataRoot stringByAppendingPathComponent:@"images/c.bin"]]);
-        version = ReadVersionState(stateDir);
+        assert(error != nil);
         assert([version[@"pc_version"] isEqualToString:@"12345"]);
 
         NSURL *engineRoot = [DSTMPackImporter

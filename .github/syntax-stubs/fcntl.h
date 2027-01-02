@@ -6,5 +6,6 @@
 #define O_RDWR 2
 #define O_CREAT 0100
 #define O_TRUNC 01000
+#define O_CLOEXEC 0x800000
 int open(const char *path, int flags, ...);
 #endif

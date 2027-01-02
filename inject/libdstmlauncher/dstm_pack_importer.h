@@ -1,9 +1,8 @@
 /*
  * dstm_pack_importer.h - import .dstpack / .zip resource packs in-app.
  *
- * Packs are verified, extracted into the sandbox media root that ChangMods
- * redirects data/ requests into, and the version state files are refreshed
- * so the engine and the desktop toolchain stay in sync.
+ * Packs are copied into the sandbox once, then mounted entry-by-entry by
+ * ChangMods at runtime. No bulk extraction is performed.
  */
 
 #import <Foundation/Foundation.h>
@@ -28,8 +27,8 @@ typedef void (^DSTMPackImportCompletionBlock)(NSString * _Nullable summary,
 
 /*
  * The launcher's writable media root. It prefers the shared app-group
- * container and falls back to Documents. ChangMods redirects engine-relative
- * requests such as databundles/..., scripts/... and sound/... to this tree.
+ * container and falls back to Documents. Runtime directory scaffolding is
+ * created here; file bytes remain in packs/active.dstpack.
  */
 + (NSURL *)launcherDataRoot;
 

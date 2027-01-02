@@ -62,21 +62,28 @@ $(LAUNCHER): $(LAUNCHER_SRCS) libdstmlauncher/dstm_launcher.h \
 		-framework UniformTypeIdentifiers -lz \
 		-o $@ $(LAUNCHER_SRCS)
 
-$(CHANGMODS): changmods/changmods.c
+$(CHANGMODS): changmods/changmods.c libdstmlauncher/dstm_zip.c \
+             libdstmlauncher/dstm_zip.h
 	@mkdir -p $(WORK)
 	xcrun clang -target $(TARGET) -isysroot $(SDK) \
+		-Ilibdstmlauncher \
 		-fvisibility=hidden -dynamiclib \
 		-Wl,-install_name,@executable_path/ChangMods.dylib \
 		-framework CoreFoundation \
-		-o $@ $<
+		-lz \
+		-o $@ changmods/changmods.c libdstmlauncher/dstm_zip.c
 
 dylibs: $(LAUNCHER) $(CHANGMODS)
 
-$(CHANGMODS_TEST): tests/changmods_test.c changmods/changmods.c
+$(CHANGMODS_TEST): tests/changmods_test.c changmods/changmods.c \
+                   libdstmlauncher/dstm_zip.c
 	@mkdir -p $(WORK)
 	xcrun clang -Wall -Wextra -Werror \
+		-Ilibdstmlauncher \
 		-framework CoreFoundation -framework Foundation \
-		-o $@ $<
+		-lz \
+		-o $@ tests/changmods_test.c changmods/changmods.c \
+			libdstmlauncher/dstm_zip.c
 
 $(WORK)/dstm_zip_test: tests/dstm_zip_test.c libdstmlauncher/dstm_zip.c
 	@mkdir -p $(WORK)

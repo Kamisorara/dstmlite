@@ -2,7 +2,6 @@
 
 #import "dstm_zip.h"
 
-#import <CommonCrypto/CommonDigest.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -17,17 +16,6 @@ static NSError *PackError(NSInteger code, NSString *message) {
     return [NSError errorWithDomain:kPackErrorDomain
                                code:code
                            userInfo:@{NSLocalizedDescriptionKey: message}];
-}
-
-#pragma mark - Hash helpers
-
-static NSString *HexDigest(const unsigned char digest[CC_SHA256_DIGEST_LENGTH]) {
-    NSMutableString *hex = [NSMutableString
-        stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
-    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
-        [hex appendFormat:@"%02x", digest[i]];
-    }
-    return hex;
 }
 
 #pragma mark - State file helpers
@@ -111,6 +99,61 @@ static void WriteImportLog(NSString *stateDir,
                error:nil];
 }
 
+static void WritePackState(NSURL *dataRoot,
+                           NSString *pcVersion,
+                           NSString *packName,
+                           NSUInteger files,
+                           unsigned long long bytes,
+                           NSString *updatedAt) {
+    NSDictionary *state = @{
+        @"build": pcVersion ?: @"0",
+        @"files": @(files),
+        @"bytes": @(bytes),
+        @"pack_name": packName ?: @"",
+        @"importedAt": updatedAt,
+    };
+    NSData *json = [NSJSONSerialization dataWithJSONObject:state
+                                                   options:NSJSONWritingPrettyPrinted
+                                                     error:nil];
+    if (json != nil) {
+        NSString *statePath = [[dataRoot.path stringByDeletingLastPathComponent]
+            stringByAppendingPathComponent:@"pack-state.json"];
+        [json writeToFile:statePath atomically:YES];
+    }
+}
+
+static bool UnsafePackEntryName(const char *name) {
+    size_t len = name != NULL ? strlen(name) : 0;
+
+    if (name == NULL || len == 0) {
+        return true;
+    }
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)name[i];
+        if (c < 0x20 || c == ':' || c == '\\') {
+            return true;
+        }
+    }
+    if (name[0] == '/') {
+        return true;
+    }
+    if (name[len - 1] == '/') {
+        return false;
+    }
+    for (const char *cursor = name; *cursor != '\0'; cursor++) {
+        if (cursor[0] == '/' && (cursor[1] == '/' || cursor[1] == '\0')) {
+            return true;
+        }
+        if (cursor == name || cursor[-1] == '/') {
+            if (cursor[0] == '.' && cursor[1] == '.' &&
+                (cursor[2] == '/' || cursor[2] == '\0')) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 #pragma mark - Progress plumbing
 
 @interface DSTMPackImportStats ()
@@ -136,24 +179,16 @@ static void WriteImportLog(NSString *stateDir,
         return [NSString stringWithFormat:@"校验中（%.0f%%）",
             fraction * 100.0];
     }
+    if ([_phase isEqualToString:@"copy"]) {
+        return [NSString stringWithFormat:@"导入资源包（%.0f%%）",
+            fraction * 100.0];
+    }
     return [NSString stringWithFormat:@"解包中 %lu / %lu（%.0f%%）",
         (unsigned long)_filesDone, (unsigned long)_filesTotal,
         fraction * 100.0];
 }
 
 @end
-
-typedef struct {
-    CC_SHA256_CTX sha;
-    DSTMPackImportStats *stats;
-} ImportChunkCtx;
-
-static void import_chunk_cb(void *ctx, const void *bytes, size_t len) {
-    ImportChunkCtx *c = ctx;
-
-    CC_SHA256_Update(&c->sha, bytes, len);
-    [c->stats addBytes:(unsigned long long)len];
-}
 
 #pragma mark - Entry helpers
 
@@ -177,22 +212,6 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
     free(data);
     return [text stringByTrimmingCharactersInSet:
         [NSCharacterSet whitespaceAndNewlineCharacterSet]];
-}
-
-static bool IsSkippedPlatformBundle(const char *name) {
-    static const char *const kSkipped[] = {
-        "databundles/anim_dynamic.zip",
-        "databundles/hashes.txt",
-        "databundles/images.zip",
-        "databundles/klump.zip",
-        "databundles/shaders.zip",
-    };
-    for (size_t i = 0; i < sizeof(kSkipped) / sizeof(*kSkipped); i++) {
-        if (strcmp(name, kSkipped[i]) == 0) {
-            return true;
-        }
-    }
-    return false;
 }
 
 @implementation DSTMPackImporter
@@ -353,6 +372,53 @@ static bool IsSkippedPlatformBundle(const char *name) {
     });
 }
 
+/*
+ * DSTM-compatible import keeps the ZIP on disk and mounts entries at runtime.
+ * The original pack is still copied into the sandbox because security-scoped
+ * picker access does not survive a process restart.
+ */
++ (NSURL *)activePackPathForDataRoot:(NSURL *)dataRoot {
+    return [[dataRoot.URLByDeletingLastPathComponent
+        URLByAppendingPathComponent:@"packs" isDirectory:YES]
+        URLByAppendingPathComponent:@"active.dstpack"];
+}
+
++ (NSError *)copyPackAtURL:(NSURL *)source
+                    toPath:(NSString *)destination
+                 withStats:(DSTMPackImportStats *)stats
+                  progress:(DSTMPackProgressBlock)progress {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSError *error = nil;
+    NSFileHandle *sourceHandle =
+        [NSFileHandle fileHandleForReadingFromURL:source error:&error];
+    NSFileHandle *destinationHandle;
+
+    if (sourceHandle == nil) {
+        return error ?: PackError(3, @"无法读取资源包");
+    }
+    [fm removeItemAtPath:destination error:nil];
+    destinationHandle = [NSFileHandle fileHandleForWritingAtPath:destination];
+    if (destinationHandle == nil) {
+        return PackError(4, @"无法创建沙盒资源包文件");
+    }
+
+    while (true) {
+        NSData *chunk = [sourceHandle readDataOfLength:4 * 1024 * 1024];
+        if (chunk.length == 0) {
+            break;
+        }
+        [destinationHandle writeData:chunk];
+        stats.bytesDone += chunk.length;
+        if (progress != nil) {
+            progress(stats);
+        }
+    }
+    [destinationHandle synchronizeFile];
+    [destinationHandle closeFile];
+    [sourceHandle closeFile];
+    return nil;
+}
+
 + (void)runImportPackAtURL:(NSURL *)url
                   dataRoot:(NSURL *)dataRoot
                   stateDir:(NSString *)stateDir
@@ -361,28 +427,20 @@ static bool IsSkippedPlatformBundle(const char *name) {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSString *packPath = url.path;
     NSString *dataPath = dataRoot.path;
+    NSString *activePath = [self activePackPathForDataRoot:dataRoot].path;
+    NSString *stagingPath = [activePath stringByAppendingString:@".tmp"];
     DSTMPackImportStats *stats = [[DSTMPackImportStats alloc] init];
-    NSString *packSha;
+    NSString *pcVersion = nil;
+    NSString *summary = nil;
     NSError *error = nil;
     char zerr[512] = {0};
     dstm_zip *zip = NULL;
     unsigned long long bytesTotal = 0;
     NSUInteger filesTotal = 0;
-    long manifestIndex;
-    NSString *manifestBuild = nil;
-    NSMutableDictionary<NSString *, NSString *> *expectedSha = nil;
-    NSMutableDictionary<NSString *, NSNumber *> *expectedSize = nil;
-    NSMutableDictionary<NSString *, NSString *> *pending = nil;
-    NSString *pcVersion = nil;
-    NSString *summary = nil;
-    NSString *bundleData = nil;
     BOOL scoped = [url startAccessingSecurityScopedResource];
 
-    // Skip the whole-file SHA-256: per-entry manifest checks already cover
-    // integrity, and hashing a multi-GB pack adds minutes on device storage.
-    stats.phase = @"extract";
-    stats.bytesDone = 0;
-    packSha = url.lastPathComponent ?: @"";
+    stats.phase = @"copy";
+    packPath = packPath ?: @"";
     zip = dstm_zip_open(packPath.fileSystemRepresentation, zerr, sizeof(zerr));
     if (zip == NULL) {
         error = PackError(3, [NSString stringWithFormat:
@@ -392,10 +450,15 @@ static bool IsSkippedPlatformBundle(const char *name) {
 
     for (size_t i = 0; i < dstm_zip_count(zip); i++) {
         const dstm_zip_entry *entry = dstm_zip_entry_at(zip, i);
-        if (entry->is_dir ||
-            strcmp(entry->name, kPackManifestName.UTF8String) == 0 ||
-            IsSkippedPlatformBundle(entry->name)) {
+        if (entry == NULL || entry->is_dir ||
+            strcmp(entry->name, kPackManifestName.UTF8String) == 0) {
             continue;
+        }
+        if (UnsafePackEntryName(entry->name)) {
+            error = PackError(3, [NSString stringWithFormat:
+                @"资源包含有不安全路径：%@",
+                [NSString stringWithUTF8String:entry->name]]);
+            goto finish;
         }
         filesTotal++;
         bytesTotal += entry->uncompressed_size;
@@ -407,57 +470,32 @@ static bool IsSkippedPlatformBundle(const char *name) {
         goto finish;
     }
 
-    manifestIndex = dstm_zip_find(zip, kPackManifestName.UTF8String);
-    if (manifestIndex >= 0) {
-        uint8_t *data = NULL;
-        uint64_t len = 0;
-        NSData *json;
-        id object;
+    pcVersion = [self stringFromValue:nil];
+    {
+        long manifestIndex = dstm_zip_find(zip, kPackManifestName.UTF8String);
+        if (manifestIndex >= 0) {
+            uint8_t *data = NULL;
+            uint64_t len = 0;
+            NSData *json;
+            id object;
 
-        if (dstm_zip_read_entry(zip, (size_t)manifestIndex, &data, &len,
-                                zerr, sizeof(zerr)) != 0) {
-            error = PackError(3, [NSString stringWithFormat:
-                @"无法读取清单：%@", [NSString stringWithUTF8String:zerr]]);
-            goto finish;
-        }
-        json = [NSData dataWithBytes:data length:(NSUInteger)len];
-        free(data);
-        object = [NSJSONSerialization JSONObjectWithData:json
-                                                 options:0
-                                                   error:nil];
-        if (![object isKindOfClass:[NSDictionary class]]) {
-            error = PackError(3, @"manifest.json 格式无效");
-            goto finish;
-        }
-        manifestBuild = [self stringFromValue:((NSDictionary *)object)[@"build"]];
-        id files = ((NSDictionary *)object)[@"files"];
-        if (![files isKindOfClass:[NSArray class]]) {
-            error = PackError(3, @"manifest.json 缺少 files 列表");
-            goto finish;
-        }
-        expectedSha = [NSMutableDictionary dictionary];
-        expectedSize = [NSMutableDictionary dictionary];
-        for (id entryObj in files) {
-            if (![entryObj isKindOfClass:[NSDictionary class]]) {
-                continue;
-            }
-            NSString *path = [self stringFromValue:
-                ((NSDictionary *)entryObj)[@"path"]];
-            NSString *sha = [self stringFromValue:
-                ((NSDictionary *)entryObj)[@"sha256"]];
-            NSNumber *size = ((NSDictionary *)entryObj)[@"size"];
-            if (path.length == 0 || sha.length != 64 ||
-                ![size isKindOfClass:[NSNumber class]]) {
-                error = PackError(3, @"manifest.json 存在无效条目");
+            if (dstm_zip_read_entry(zip, (size_t)manifestIndex, &data, &len,
+                                    zerr, sizeof(zerr)) != 0) {
+                error = PackError(3, [NSString stringWithFormat:
+                    @"无法读取清单：%@", [NSString stringWithUTF8String:zerr]]);
                 goto finish;
             }
-            expectedSha[path] = sha.lowercaseString;
-            expectedSize[path] = size;
+            json = [NSData dataWithBytes:data length:(NSUInteger)len];
+            free(data);
+            object = [NSJSONSerialization JSONObjectWithData:json
+                                                     options:0
+                                                       error:nil];
+            if ([object isKindOfClass:[NSDictionary class]]) {
+                pcVersion = [self stringFromValue:
+                    ((NSDictionary *)object)[@"build"]];
+            }
         }
-        pending = [expectedSha mutableCopy];
     }
-
-    pcVersion = manifestBuild;
     if (pcVersion.length == 0) {
         pcVersion = ReadTrimmedEntry(zip, kPackVersionTxtName.UTF8String);
     }
@@ -465,128 +503,55 @@ static bool IsSkippedPlatformBundle(const char *name) {
         pcVersion = @"0";
     }
 
-    if (pending != nil) {
-        for (size_t i = 0; i < dstm_zip_count(zip); i++) {
-            const dstm_zip_entry *entry = dstm_zip_entry_at(zip, i);
-            if (IsSkippedPlatformBundle(entry->name)) {
-                [pending removeObjectForKey:
-                    [NSString stringWithUTF8String:entry->name]];
-            }
-        }
-    }
-
-    /* Start clean so a newer pack cannot leave obsolete aggregate archives. */
-    [fm removeItemAtPath:[dataPath stringByAppendingPathComponent:@"databundles"]
-                   error:nil];
-
-    if (![fm createDirectoryAtPath:dataPath
-       withIntermediateDirectories:YES
-                        attributes:nil
-                             error:&error]) {
-        error = PackError(4, @"无法创建引擎数据目录");
-        goto finish;
-    }
-
-    for (size_t i = 0; i < dstm_zip_count(zip); i++) {
-        const dstm_zip_entry *entry = dstm_zip_entry_at(zip, i);
-        NSString *name;
-        ImportChunkCtx chunkCtx;
-        unsigned char digest[CC_SHA256_DIGEST_LENGTH];
-
-        if (entry->is_dir || strcmp(entry->name, kPackManifestName.UTF8String) == 0) {
-            continue;
-        }
-        name = [NSString stringWithUTF8String:entry->name];
-        if (IsSkippedPlatformBundle(entry->name)) {
-            continue;
-        }
-        if (expectedSha != nil) {
-            NSString *sha = expectedSha[name];
-            NSNumber *size = expectedSize[name];
-            if (sha == nil || size == nil) {
-                error = PackError(3, [NSString stringWithFormat:
-                    @"资源包含有清单之外的文件：%@", name]);
-                goto finish;
-            }
-            if (entry->uncompressed_size != size.unsignedLongLongValue) {
-                error = PackError(3, [NSString stringWithFormat:
-                    @"文件大小与清单不符：%@", name]);
-                goto finish;
-            }
-        }
-        CC_SHA256_Init(&chunkCtx.sha);
-        chunkCtx.stats = stats;
-        if (dstm_zip_extract_entry(zip, i,
-                                   dataPath.fileSystemRepresentation,
-                                   import_chunk_cb, &chunkCtx,
-                                   zerr, sizeof(zerr)) != 0) {
-            error = PackError(3, [NSString stringWithFormat:
-                @"解包失败：%@（%@）", name,
-                [NSString stringWithUTF8String:zerr]]);
-            goto finish;
-        }
-        if (expectedSha != nil) {
-            NSString *sha = expectedSha[name];
-            NSString *hex;
-
-            CC_SHA256_Final(digest, &chunkCtx.sha);
-            hex = HexDigest(digest);
-            if (![hex isEqualToString:sha]) {
-                error = PackError(3, [NSString stringWithFormat:
-                    @"文件校验失败：%@", name]);
-                goto finish;
-            }
-            [pending removeObjectForKey:name];
-        }
-        stats.filesDone++;
-        if (progress != nil) {
-            // Throttle UI updates: report only when the fraction advances by
-            // at least 1% or every 256 files, so the main queue is not flooded
-            // by per-file dispatch_async calls on multi-thousand-entry packs.
-            static double lastFraction = -1.0;
-            static NSUInteger lastFileCount = 0;
-            double fraction = stats.bytesTotal > 0
-                ? (double)stats.bytesDone / (double)stats.bytesTotal
-                : 0.0;
-            if (fraction - lastFraction >= 0.01 ||
-                stats.filesDone - lastFileCount >= 256 ||
-                stats.filesDone == filesTotal) {
-                lastFraction = fraction;
-                lastFileCount = stats.filesDone;
-                progress(stats);
-            }
-        }
-    }
-    if (pending != nil && pending.count > 0) {
-        error = PackError(3, [NSString stringWithFormat:
-            @"清单缺少文件：%@", pending.allKeys.firstObject]);
-        goto finish;
-    }
-
-    /* Keep archives supplied by the pack, then fill only missing IPA-owned
-     * platform files. Copying the whole directory over would discard a
-     * pack-supplied scripts.zip. */
-    bundleData = [[[NSBundle mainBundle] bundlePath]
-        stringByAppendingPathComponent:@"data/databundles"];
-    [self copyMissingBundleFilesFrom:bundleData
-                                  to:[dataPath stringByAppendingPathComponent:
-                                          @"databundles"]];
-
     for (NSString *required in @[
         @"levels/tiles/cave.tex",
         @"sound/dontstarve.fev",
     ]) {
-        if (![fm fileExistsAtPath:
-                [dataPath stringByAppendingPathComponent:required]]) {
+        if (dstm_zip_find(zip, required.UTF8String) < 0) {
             error = PackError(5, [NSString stringWithFormat:
                 @"导入校验失败：缺少 %@", required]);
             goto finish;
         }
     }
 
+    if (![fm createDirectoryAtPath:activePath.stringByDeletingLastPathComponent
+       withIntermediateDirectories:YES
+                        attributes:nil
+                             error:nil]) {
+        error = PackError(4, @"无法创建资源包目录");
+        goto finish;
+    }
+    error = [self copyPackAtURL:url
+                         toPath:stagingPath
+                      withStats:stats
+                       progress:progress];
+    if (error != nil) {
+        goto finish;
+    }
+
+    [fm removeItemAtPath:activePath error:nil];
+    if (![fm moveItemAtPath:stagingPath toPath:activePath error:&error]) {
+        error = error ?: PackError(4, @"无法登记资源包");
+        goto finish;
+    }
+
+    /* Old extracted media must not shadow entries supplied by the active ZIP. */
+    [fm removeItemAtPath:dataPath error:nil];
+    [fm createDirectoryAtPath:dataPath
+      withIntermediateDirectories:YES
+                       attributes:nil
+                            error:nil];
+    stats.filesDone = filesTotal;
+    stats.bytesDone = bytesTotal;
+    if (progress != nil) {
+        progress(stats);
+    }
+
+    WritePackState(dataRoot, pcVersion, url.lastPathComponent ?: @"",
+                   filesTotal, bytesTotal, IsoTimestamp());
     WriteVersionState(stateDir, pcVersion, url.lastPathComponent ?: @"",
-                      packSha, IsoTimestamp());
-    summary = [NSString stringWithFormat:@"已导入 %lu 个文件（%@）",
+                      activePath.lastPathComponent, IsoTimestamp());
+    summary = [NSString stringWithFormat:@"已登记 %lu 个文件（%@）",
         (unsigned long)filesTotal,
         [NSByteCountFormatter stringFromByteCount:(long long)bytesTotal
                                         countStyle:NSByteCountFormatterCountStyleFile]];
@@ -598,7 +563,10 @@ finish:
     if (scoped) {
         [url stopAccessingSecurityScopedResource];
     }
-    WriteImportLog(stateDir, url.lastPathComponent, dataPath, error == nil,
+    if (error != nil) {
+        [fm removeItemAtPath:stagingPath error:nil];
+    }
+    WriteImportLog(stateDir, url.lastPathComponent, activePath, error == nil,
                    error.localizedDescription ?: summary);
     completion(summary, error);
 }

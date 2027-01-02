@@ -26,6 +26,7 @@ typedef struct dstm_zip_entry {
     uint32_t external_attrs;
     bool is_dir;
     uint64_t local_offset;
+    uint64_t data_offset;
 } dstm_zip_entry;
 
 typedef struct dstm_zip dstm_zip;

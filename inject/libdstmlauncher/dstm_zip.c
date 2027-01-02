@@ -57,6 +57,44 @@ static int64_t zip_tell(FILE *fp) {
 }
 
 static int read_exact(FILE *fp, void *buffer, size_t size, char *err,
+                      size_t err_size);
+
+/*
+ * Central-directory offsets point at the local header. A virtual file needs
+ * the offset of the compressed payload, which is only known after reading the
+ * local name and extra-field lengths.
+ */
+static int resolve_data_offsets(dstm_zip *zip, char *err, size_t err_size) {
+    for (size_t i = 0; i < zip->count; i++) {
+        dstm_zip_entry *entry = &zip->entries[i];
+        uint8_t header[30];
+        uint16_t name_len;
+        uint16_t extra_len;
+
+        if (entry->is_dir) {
+            entry->data_offset = 0;
+            continue;
+        }
+        if (zip_seek(zip->fp, (int64_t)entry->local_offset) != 0 ||
+            read_exact(zip->fp, header, sizeof(header), err, err_size) != 0 ||
+            read_le32(header) != LFH_SIG) {
+            set_error(err, err_size, "corrupt local header for %s",
+                      entry->name);
+            return -1;
+        }
+        name_len = read_le16(header + 26);
+        extra_len = read_le16(header + 28);
+        entry->data_offset = entry->local_offset + 30 + name_len + extra_len;
+        if (entry->data_offset + entry->compressed_size > zip->file_size) {
+            set_error(err, err_size, "entry data out of bounds for %s",
+                      entry->name);
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static int read_exact(FILE *fp, void *buffer, size_t size, char *err,
                       size_t err_size) {
     if (size == 0) {
         return 0;
@@ -420,6 +458,10 @@ dstm_zip *dstm_zip_open(const char *path, char *err, size_t err_size) {
     }
 
     free(cd);
+    if (resolve_data_offsets(zip, err, err_size) != 0) {
+        dstm_zip_close(zip);
+        return NULL;
+    }
     return zip;
 }
 

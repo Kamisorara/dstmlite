@@ -10,6 +10,8 @@
 
 #include <assert.h>
 
+#include "zip_writer.h"
+
 static void write_file(const char *path, const char *content) {
     FILE *fp = fopen(path, "w");
     assert(fp != NULL);
@@ -27,16 +29,52 @@ int main(void) {
     char *home = mkdtemp(home_template);
     char engine_root[MAX_PATH];
     char expected[MAX_PATH];
+    char pack_path[1024];
     char *path;
+    const unsigned char cave[] = "cave";
+    const unsigned char fmod[] = "fmod";
+    const unsigned char deflate[] = "deflate me please";
+    TestEntry pack_entries[] = {
+        {"levels/tiles/cave.tex", cave, sizeof(cave) - 1, false, false},
+        {"sound/dontstarve.fev", fmod, sizeof(fmod) - 1, false, false},
+        {"images/compressed.bin", deflate, sizeof(deflate) - 1, true, false},
+    };
 
     assert(home != NULL);
     snprintf(engine_root, sizeof(engine_root), "%s/engine-data", home);
     assert(setenv("DSTMLITE_ENGINE_DATA_ROOT", engine_root, 1) == 0);
     assert(setenv("HOME", home, 1) == 0);
+    snprintf(pack_path, sizeof(pack_path), "%s/packs", home);
+    mkdir_p(pack_path);
+    snprintf(pack_path, sizeof(pack_path), "%s/packs/active.dstpack", home);
+    test_build_zip(pack_path, pack_entries, 3, false);
     changmods_init();
 
     assert(g_mods_root_len > 0);
     assert(g_data_root_len > 0);
+    assert(vfs_has_file("levels/tiles/cave.tex"));
+    assert(vfs_has_file("sound/dontstarve.fev"));
+    assert(vfs_has_file("images/compressed.bin"));
+    assert(vfs_has_directory("levels"));
+    assert(vfs_has_directory("levels/tiles"));
+    assert(!vfs_has_file("databundles/scripts.zip"));
+
+    {
+        const dstm_zip_entry *entry = vfs_find_entry("images/compressed.bin");
+        int fd = vfs_open_entry(entry);
+        char decoded[32] = {0};
+
+        assert(entry != NULL && fd >= 0);
+        assert(vfs_decode(fd, decoded, entry->uncompressed_size) ==
+               (ssize_t)(sizeof(deflate) - 1));
+        assert(strcmp(decoded, "deflate me please") == 0);
+        assert(vfs_lseek(fd, 0, SEEK_SET) == 0);
+        memset(decoded, 0, sizeof(decoded));
+        assert(vfs_decode(fd, decoded, 7) == 7);
+        assert(strncmp(decoded, "deflate", 7) == 0);
+        assert(close(fd) == 0);
+        assert(vfs_stream(fd) == NULL);
+    }
 
     snprintf(expected, sizeof(expected), "%s/example/modinfo.lua", g_mods_root);
     path = rewrite_path("mods/example/modinfo.lua");

@@ -10,6 +10,7 @@ typedef struct __sFILE FILE;
 #define SEEK_CUR 1
 #define SEEK_END 2
 FILE *fopen(const char *path, const char *mode);
+FILE *fdopen(int fd, const char *mode);
 int fclose(FILE *stream);
 int fputs(const char *text, FILE *stream);
 int fputc(int c, FILE *stream);

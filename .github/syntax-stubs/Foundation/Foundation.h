@@ -31,6 +31,7 @@ typedef NSUInteger NSStringEncoding;
 #define NS_ASSUME_NONNULL_END
 #define NSISOLatin1StringEncoding 5
 #define NSUTF8StringEncoding 4
+#define NSJSONWritingPrettyPrinted (1UL << 0)
 #define MIN(A, B) (((A) < (B)) ? (A) : (B))
 
 extern NSString * const NSLocalizedDescriptionKey;
@@ -229,6 +230,7 @@ enum {
 - (BOOL)copyItemAtPath:(NSString *)srcPath toPath:(NSString *)dstPath error:(NSError **)error;
 - (BOOL)removeItemAtURL:(NSURL *)url error:(NSError **)error;
 - (BOOL)removeItemAtPath:(NSString *)path error:(NSError **)error;
+- (BOOL)moveItemAtPath:(NSString *)srcPath toPath:(NSString *)dstPath error:(NSError **)error;
 - (nullable NSArray<NSURL *> *)contentsOfDirectoryAtURL:(NSURL *)url includingPropertiesForKeys:(nullable NSArray<NSString *> *)keys options:(NSUInteger)options error:(NSError **)error;
 - (nullable NSArray<NSString *> *)contentsOfDirectoryAtPath:(NSString *)path error:(NSError **)error;
 - (nullable NSURL *)containerURLForSecurityApplicationGroupIdentifier:(NSString *)identifier;
@@ -340,6 +342,7 @@ void NSLog(NSString *format, ...);
 - (void)seekToFileOffset:(unsigned long long)offset;
 - (NSData *)readDataOfLength:(NSUInteger)length;
 - (void)writeData:(NSData *)data;
+- (void)synchronizeFile;
 @end
 
 @interface NSURLSessionDataTask : NSObject

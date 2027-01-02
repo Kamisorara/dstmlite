@@ -188,7 +188,7 @@ static NSString *const kDSTMPackType = @"com.dstmlite.dstpack";
     NSData *data = [NSData dataWithContentsOfURL:[self stateURL]];
     if (data == nil) {
         self.statusLabel.text = @"尚未导入数据包";
-        self.detailLabel.text = @"导入后会解包到本应用沙盒";
+        self.detailLabel.text = @"导入后保留 ZIP 包并在启动时挂载";
         return;
     }
 
@@ -244,13 +244,20 @@ static NSString *const kDSTMPackType = @"com.dstmlite.dstpack";
     if (self.importing) {
         return;
     }
+    if (self.presentedViewController != nil) {
+        return;
+    }
 
     UIDocumentPickerViewController *picker =
-        [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[ @"public.zip-archive", @"com.dstmlite.dstpack" ]
+        [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[ @"public.zip-archive" ]
                                                                inMode:UIDocumentPickerModeImport];
     picker.delegate = self;
     picker.allowsMultipleSelection = NO;
-    [self presentViewController:picker animated:YES completion:nil];
+    UIViewController *host = self;
+    while (host.presentedViewController != nil) {
+        host = host.presentedViewController;
+    }
+    [host presentViewController:picker animated:YES completion:nil];
 }
 
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {

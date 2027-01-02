@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Imports a .dstpack, verifies it against its manifest and extracts it.
+/// Registers a .dstpack for runtime ZIP mounting.
 @interface PackViewController : UIViewController
 @end
 
