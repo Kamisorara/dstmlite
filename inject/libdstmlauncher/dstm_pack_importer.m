@@ -407,6 +407,11 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
         pcVersion = @"0";
     }
 
+    /* Undo damage from older imports that extracted PC databundles into the
+     * sandbox: the engine must only see the IPA's platform bundle set here. */
+    [fm removeItemAtPath:[dataPath stringByAppendingPathComponent:@"databundles"]
+                   error:nil];
+
     if (![fm createDirectoryAtPath:dataPath
        withIntermediateDirectories:YES
                         attributes:nil
@@ -422,6 +427,14 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
         unsigned char digest[CC_SHA256_DIGEST_LENGTH];
 
         if (entry->is_dir || strcmp(entry->name, kPackManifestName.UTF8String) == 0) {
+            continue;
+        }
+        /* PC databundles shadow the IPA's platform-owned scripts.zip and
+         * shaders.zip when extracted into the sandbox data root: the engine
+         * then lists a databundles directory without scripts and refuses to
+         * boot. The mobile engine always runs its own bundle set, so skip
+         * every PC databundles entry here. */
+        if (strncmp(entry->name, "databundles/", 12) == 0) {
             continue;
         }
         name = [NSString stringWithUTF8String:entry->name];
