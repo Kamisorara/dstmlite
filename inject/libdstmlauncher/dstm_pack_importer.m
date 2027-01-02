@@ -137,53 +137,6 @@ static void import_chunk_cb(void *ctx, const void *bytes, size_t len) {
     [c->stats addBytes:(unsigned long long)len];
 }
 
-static NSString *Sha256OfFile(NSString *path,
-                              DSTMPackImportStats *stats,
-                              DSTMPackProgressBlock progress,
-                              NSError **error) {
-    FILE *fp = fopen(path.fileSystemRepresentation, "rb");
-    CC_SHA256_CTX ctx;
-    unsigned char buffer[65536];
-    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
-    size_t got;
-
-    if (fp == NULL) {
-        if (error != nil) {
-            *error = PackError(2, @"无法打开资源包文件");
-        }
-        return nil;
-    }
-    if (fseeko(fp, 0, SEEK_END) == 0) {
-        off_t size = ftello(fp);
-        if (size > 0) {
-            [stats setBytesTotal:(unsigned long long)size];
-        }
-        fseeko(fp, 0, SEEK_SET);
-    }
-    CC_SHA256_Init(&ctx);
-    unsigned long long lastReported = 0;
-    const unsigned long long reportInterval = 64 * 1024 * 1024;
-    while ((got = fread(buffer, 1, sizeof(buffer), fp)) > 0) {
-        CC_SHA256_Update(&ctx, buffer, got);
-        [stats addBytes:(unsigned long long)got];
-        if (progress != nil &&
-            stats.bytesDone - lastReported >= reportInterval) {
-            lastReported = stats.bytesDone;
-            progress(stats);
-        }
-    }
-    if (ferror(fp) != 0) {
-        fclose(fp);
-        if (error != nil) {
-            *error = PackError(2, @"读取资源包文件失败");
-        }
-        return nil;
-    }
-    CC_SHA256_Final(digest, &ctx);
-    fclose(fp);
-    return HexDigest(digest);
-}
-
 #pragma mark - Entry helpers
 
 static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
