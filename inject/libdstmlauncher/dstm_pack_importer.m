@@ -139,6 +139,7 @@ static void import_chunk_cb(void *ctx, const void *bytes, size_t len) {
 
 static NSString *Sha256OfFile(NSString *path,
                               DSTMPackImportStats *stats,
+                              DSTMPackProgressBlock progress,
                               NSError **error) {
     FILE *fp = fopen(path.fileSystemRepresentation, "rb");
     CC_SHA256_CTX ctx;
@@ -160,9 +161,16 @@ static NSString *Sha256OfFile(NSString *path,
         fseeko(fp, 0, SEEK_SET);
     }
     CC_SHA256_Init(&ctx);
+    unsigned long long lastReported = 0;
+    const unsigned long long reportInterval = 64 * 1024 * 1024;
     while ((got = fread(buffer, 1, sizeof(buffer), fp)) > 0) {
         CC_SHA256_Update(&ctx, buffer, got);
         [stats addBytes:(unsigned long long)got];
+        if (progress != nil &&
+            stats.bytesDone - lastReported >= reportInterval) {
+            lastReported = stats.bytesDone;
+            progress(stats);
+        }
     }
     if (ferror(fp) != 0) {
         fclose(fp);
@@ -362,7 +370,7 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
     BOOL scoped = [url startAccessingSecurityScopedResource];
 
     stats.phase = @"hash";
-    packSha = Sha256OfFile(packPath, stats, &error);
+    packSha = Sha256OfFile(packPath, stats, progress, &error);
     stats.phase = @"extract";
     stats.bytesDone = 0;
     if (packSha == nil) {
@@ -506,7 +514,21 @@ static NSString *ReadTrimmedEntry(dstm_zip *zip, const char *name) {
         }
         stats.filesDone++;
         if (progress != nil) {
-            progress(stats);
+            // Throttle UI updates: report only when the fraction advances by
+            // at least 1% or every 256 files, so the main queue is not flooded
+            // by per-file dispatch_async calls on multi-thousand-entry packs.
+            static double lastFraction = -1.0;
+            static NSUInteger lastFileCount = 0;
+            double fraction = stats.bytesTotal > 0
+                ? (double)stats.bytesDone / (double)stats.bytesTotal
+                : 0.0;
+            if (fraction - lastFraction >= 0.01 ||
+                stats.filesDone - lastFileCount >= 256 ||
+                stats.filesDone == filesTotal) {
+                lastFraction = fraction;
+                lastFileCount = stats.filesDone;
+                progress(stats);
+            }
         }
     }
     if (pending != nil && pending.count > 0) {
