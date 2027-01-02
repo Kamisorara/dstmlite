@@ -4,15 +4,6 @@ static NSString *const kAppGroup = @"group.com.dstmlite.shared";
 static NSString *const kStateComponent = @"DoNotStarveTogether";
 static NSString *const kDataComponent = @"data";
 
-static NSURL *DocumentsURL(NSString *component, NSString *filename) {
-    NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(
-        NSDocumentDirectory, NSUserDomainMask, YES);
-    NSURL *directory = [NSURL fileURLWithPath:
-        [paths.firstObject stringByAppendingPathComponent:component]
-                                                        isDirectory:YES];
-    return [directory URLByAppendingPathComponent:filename];
-}
-
 @implementation LauncherPaths
 
 + (NSURL *)sharedContainer {

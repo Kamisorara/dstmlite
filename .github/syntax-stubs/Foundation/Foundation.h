@@ -107,6 +107,19 @@ enum {
 + (instancetype)null;
 @end
 
+@interface NSSet<ObjectType> : NSObject
+@property(readonly) NSUInteger count;
+- (BOOL)containsObject:(ObjectType)object;
+@end
+
+@interface NSMutableSet<ObjectType> : NSSet
++ (instancetype)set;
+- (void)addObject:(ObjectType)object;
+- (void)removeObject:(ObjectType)object;
+- (void)intersectSet:(NSSet<ObjectType> *)other;
+@property(readonly, copy) NSArray<ObjectType> *allObjects;
+@end
+
 @interface NSString : NSObject
 @property(readonly) NSUInteger length;
 @property(readonly) NSString *lastPathComponent;
@@ -123,6 +136,7 @@ enum {
 - (NSString *)stringByAppendingFormat:(NSString *)format, ...;
 - (NSString *)stringByDeletingPathExtension;
 - (instancetype)initWithData:(NSData *)data encoding:(NSStringEncoding)encoding;
++ (nullable NSString *)stringWithContentsOfURL:(NSURL *)url encoding:(NSStringEncoding)encoding error:(NSError **)error;
 - (instancetype)initWithBytes:(const void *)bytes length:(NSUInteger)length encoding:(NSStringEncoding)encoding;
 - (NSArray<NSString *> *)componentsSeparatedByString:(NSString *)separator;
 - (NSString *)stringByReplacingOccurrencesOfString:(NSString *)target withString:(NSString *)replacement;
@@ -317,6 +331,7 @@ void NSLog(NSString *format, ...);
 @interface NSFileHandle : NSObject
 + (nullable instancetype)fileHandleForReadingFromURL:(NSURL *)url error:(NSError **)error;
 + (nullable instancetype)fileHandleForWritingAtPath:(NSString *)path;
++ (nullable instancetype)fileHandleForReadingAtPath:(NSString *)path;
 - (void)closeFile;
 - (void)seekToFileOffset:(unsigned long long)offset;
 - (NSData *)readDataOfLength:(NSUInteger)length;

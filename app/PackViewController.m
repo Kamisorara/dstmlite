@@ -5,6 +5,9 @@
 
 #import "ModsViewController.h"
 
+#import "TunnelViewController.h"
+#import "SettingsViewController.h"
+
 #import "LauncherPaths.h"
 
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -23,6 +26,8 @@ static NSString *const kDSTMPackType = @"com.dstmlite.dstpack";
 @property(nonatomic, strong) UITextView *logView;
 
 @property(nonatomic, assign) BOOL importing;
+@property(nonatomic, copy) NSMutableDictionary<NSString *, NSString *> *computedHashes;
+@property(nonatomic, copy) NSMutableDictionary<NSString *, NSString *> *manifestHashes;
 
 @end
 
@@ -93,7 +98,18 @@ static NSString *const kDSTMPackType = @"com.dstmlite.dstpack";
                                 style:UIBarButtonItemStylePlain
                                target:self
                                action:@selector(showMods)];
-    self.navigationItem.rightBarButtonItems = @[roomItem, modItem, accountItem];
+    UIBarButtonItem *tunnelItem = [[UIBarButtonItem alloc] initWithImage:
+        [UIImage systemImageNamed:@"network"]
+                                style:UIBarButtonItemStylePlain
+                               target:self
+                               action:@selector(showTunnel)];
+    UIBarButtonItem *settingsItem = [[UIBarButtonItem alloc] initWithImage:
+        [UIImage systemImageNamed:@"gearshape"]
+                                style:UIBarButtonItemStylePlain
+                               target:self
+                               action:@selector(showSettings)];
+    self.navigationItem.rightBarButtonItems =
+        @[settingsItem, tunnelItem, modItem, roomItem, accountItem];
 
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[
         _statusLabel, _detailLabel, _importButton, _progressView, _progressLabel, _logView
@@ -127,6 +143,16 @@ static NSString *const kDSTMPackType = @"com.dstmlite.dstpack";
 
 - (void)showMods {
     [self.navigationController pushViewController:[[ModsViewController alloc] init]
+                                         animated:YES];
+}
+
+- (void)showTunnel {
+    [self.navigationController pushViewController:[[TunnelViewController alloc] init]
+                                         animated:YES];
+}
+
+- (void)showSettings {
+    [self.navigationController pushViewController:[[SettingsViewController alloc] init]
                                          animated:YES];
 }
 
@@ -285,6 +311,16 @@ static NSString *const kDSTMPackType = @"com.dstmlite.dstpack";
         NSString *build = [self readBuildFromReader:reader];
         [self appendLog:[NSString stringWithFormat:@"包内 %@ 个条目", @(reader.entries.count)]];
 
+        self.computedHashes = [NSMutableDictionary dictionary];
+        self.manifestHashes = [self loadManifestHashes:reader];
+        reader.verifySHA256 = self.manifestHashes.count > 0;
+        if (reader.verifySHA256) {
+            reader.sha256Result = ^(NSString *path, NSString *hash) {
+                self.computedHashes[path] = hash;
+            };
+            [self appendLog:@"检测到 manifest.json，导入后将校验 SHA-256"];
+        }
+
         NSURL *destination = [self dataDirectory];
         unsigned long long totalBytes = 0;
         NSUInteger extracted = 0;
@@ -334,12 +370,43 @@ static NSString *const kDSTMPackType = @"com.dstmlite.dstpack";
 
         [self saveStateWithBuild:build files:extracted bytes:totalBytes];
 
+        NSUInteger verified = 0;
+        NSUInteger mismatched = 0;
+        if (self.manifestHashes.count > 0) {
+            for (NSString *path in self.manifestHashes.allKeys) {
+                NSString *expected = self.manifestHashes[path];
+                NSString *actual = self.computedHashes[path];
+                if (actual == nil) {
+                    continue;
+                }
+                if ([actual isEqualToString:expected]) {
+                    verified++;
+                } else {
+                    mismatched++;
+                    [self appendLog:[NSString stringWithFormat:@"SHA-256 不匹配：%@", path]];
+                }
+            }
+        }
+
         dispatch_async(dispatch_get_main_queue(), ^{
             self.progressView.progress = 1.0f;
-            self.progressLabel.text = @"完成";
+            if (self.manifestHashes.count > 0) {
+                self.progressLabel.text = [NSString stringWithFormat:
+                    @"完成（%@ 校验通过，%@ 校验失败）",
+                    @(verified),
+                    @(mismatched)];
+            } else {
+                self.progressLabel.text = @"完成（仅 CRC 校验）";
+            }
             [self refreshStatus];
             self.importing = NO;
         });
+
+        if (self.manifestHashes.count > 0) {
+            [self appendLog:[NSString stringWithFormat:@"SHA-256 校验：%lu 个通过，%lu 个不匹配",
+                             (unsigned long)verified,
+                             (unsigned long)mismatched]];
+        }
 
         [self appendLog:[NSString stringWithFormat:@"完成：%lu 个文件，%@",
                          (unsigned long)extracted,
@@ -368,6 +435,45 @@ static NSString *const kDSTMPackType = @"com.dstmlite.dstpack";
         return @"无清单";
     }
     return [object[@"build"] description] ?: @"无清单";
+}
+
+- (NSMutableDictionary<NSString *, NSString *> *)loadManifestHashes:(DSTMZipReader *)reader {
+    NSMutableDictionary<NSString *, NSString *> *hashes = [NSMutableDictionary dictionary];
+    DSTMZipEntry *manifest = [reader entryAtPath:@"manifest.json"];
+    if (manifest == nil) {
+        return hashes;
+    }
+
+    NSData *data = [reader dataForEntry:manifest error:nil];
+    if (data == nil) {
+        return hashes;
+    }
+
+    NSDictionary *object = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    if (![object isKindOfClass:[NSDictionary class]]) {
+        return hashes;
+    }
+
+    NSArray *files = object[@"files"];
+    if (![files isKindOfClass:[NSArray class]]) {
+        return hashes;
+    }
+
+    for (NSDictionary *file in files) {
+        if (![file isKindOfClass:[NSDictionary class]]) {
+            continue;
+        }
+        NSString *path = [file[@"path"] isKindOfClass:[NSString class]]
+            ? file[@"path"]
+            : nil;
+        NSString *sha = [file[@"sha256"] isKindOfClass:[NSString class]]
+            ? file[@"sha256"]
+            : nil;
+        if (path.length > 0 && sha.length == 64) {
+            hashes[path] = sha.lowercaseString;
+        }
+    }
+    return hashes;
 }
 
 - (void)finishImportWithError:(NSError *)error {

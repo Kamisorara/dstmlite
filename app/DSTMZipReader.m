@@ -1,6 +1,7 @@
 #import "DSTMZipReader.h"
 
 #import <zlib.h>
+#import <CommonCrypto/CommonDigest.h>
 
 NSString *const DSTMZipErrorDomain = @"DSTMZipErrorDomain";
 
@@ -305,13 +306,45 @@ static NSError *ZipError(NSInteger code, NSString *message) {
         return NO;
     }
 
+    CC_SHA256_CTX shaContext;
+    BOOL hashing = self.verifySHA256 && !entry.isDirectory;
+    if (hashing) {
+        CC_SHA256_Init(&shaContext);
+    }
+    BOOL hashSuccess = YES;
+
     BOOL ok = [self inflate:entry startingAt:dataOffset into:output error:error];
     [output closeFile];
+
+    if (ok && hashing) {
+        // Compute the hash by re-reading the file we just wrote, which is
+        // cheaper than intercepting every inflate chunk.
+        NSFileHandle *readBack = [NSFileHandle fileHandleForReadingAtPath:destination.path];
+        if (readBack != nil) {
+            NSData *block = nil;
+            while ((block = [readBack readDataOfLength:OUT_CHUNK]).length > 0) {
+                CC_SHA256_Update(&shaContext, block.bytes, (unsigned int)block.length);
+            }
+            [readBack closeFile];
+
+            unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+            CC_SHA256_Final(digest, &shaContext);
+            NSMutableString *hex = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
+            for (NSUInteger i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) {
+                [hex appendFormat:@"%02x", digest[i]];
+            }
+            if (self.sha256Result) {
+                self.sha256Result(entry.path, hex);
+            }
+        } else {
+            hashSuccess = NO;
+        }
+    }
 
     if (ok && bytesWritten != NULL) {
         *bytesWritten = entry.uncompressedSize;
     }
-    return ok;
+    return ok && hashSuccess;
 }
 
 - (BOOL)locateDataFor:(DSTMZipEntry *)entry
@@ -383,7 +416,6 @@ static NSError *ZipError(NSInteger code, NSString *message) {
             return NO;
         }
 
-        unsigned char inBuffer[IN_CHUNK];
         unsigned char outBuffer[OUT_CHUNK];
         BOOL failed = NO;
 

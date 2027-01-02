@@ -24,6 +24,7 @@ typedef struct NSDirectionalEdgeInsets { CGFloat top, leading, bottom, trailing;
 #define UIFontWeightRegular 0
 #define UIButtonConfigurationCornerStyleMedium 1
 #define UIControlEventTouchUpInside (1UL << 6)
+#define UIControlEventValueChanged (1UL << 12)
 #define UIViewAutoresizingFlexibleWidth (1UL << 1)
 #define UILayoutConstraintAxisVertical 1
 #define UIBarButtonItemStylePlain 0
@@ -88,6 +89,7 @@ typedef long dispatch_once_t;
 @property(strong) UINavigationController *navigationController;
 @property(strong) UINavigationItem *navigationItem;
 - (void)viewDidLoad;
+- (void)viewWillAppear:(BOOL)animated;
 - (void)presentViewController:(UIViewController *)controller animated:(BOOL)flag completion:(void (^)(void))completion;
 - (void)dismissViewControllerAnimated:(BOOL)flag completion:(void (^)(void))completion;
 @property(readonly, strong) UIViewController *presentedViewController;
@@ -113,6 +115,7 @@ typedef long dispatch_once_t;
 @interface UIView : UIResponder
 @property(strong) UIColor *backgroundColor;
 @property(nonatomic) BOOL hidden;
+@property(nonatomic) NSInteger tag;
 @property(readonly) CALayer *layer;
 @property(nonatomic) BOOL translatesAutoresizingMaskIntoConstraints;
 @property(nonatomic) NSUInteger autoresizingMask;
@@ -202,6 +205,11 @@ int UIApplicationMain(int argc, char *argv[], NSString *principalClassName, NSSt
 @property(nonatomic) float progress;
 @end
 
+@interface UISwitch : UIView
+@property(nonatomic, getter=isOn) BOOL on;
+- (void)addTarget:(id)target action:(SEL)action forControlEvents:(NSUInteger)events;
+@end
+
 @interface UIButtonConfiguration : NSObject
 @property(copy) NSString *title;
 @property(strong) UIImage *image;
@@ -287,6 +295,7 @@ int UIApplicationMain(int argc, char *argv[], NSString *principalClassName, NSSt
 @property(strong) UILabel *textLabel;
 @property(strong) UILabel *detailTextLabel;
 @property(nonatomic) NSInteger accessoryType;
+@property(nonatomic, strong) UIView *accessoryView;
 @end
 
 @interface UITableViewHeaderFooterView : UIView

@@ -14,6 +14,7 @@
 NS_ASSUME_NONNULL_BEGIN
 
 typedef void (^DSTMZipProgress)(unsigned long long done, unsigned long long total);
+typedef void (^DSTMZipSHA256Result)(NSString *path, NSString *sha256Hex);
 
 @interface DSTMZipEntry : NSObject
 @property(nonatomic, copy, readonly) NSString *path;
@@ -35,6 +36,15 @@ typedef void (^DSTMZipProgress)(unsigned long long done, unsigned long long tota
 
 /// Called during extraction with cumulative bytes. Runs on the calling thread.
 @property(nonatomic, copy, nullable) DSTMZipProgress progress;
+
+/// Called after each entry is extracted with its computed SHA-256 hex string.
+/// Runs on the calling thread. Only populated when verifySHA256 is YES.
+@property(nonatomic, copy, nullable) DSTMZipSHA256Result sha256Result;
+
+/// When YES, extractEntry computes SHA-256 of the uncompressed data while
+/// writing it. This adds a small CPU cost but enables post-import verification
+/// without a second read pass.
+@property(nonatomic, assign) BOOL verifySHA256;
 
 /// Entry lookup by archive path. Returns nil when absent.
 - (nullable DSTMZipEntry *)entryAtPath:(NSString *)path;
